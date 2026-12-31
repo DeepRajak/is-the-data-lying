@@ -28,6 +28,8 @@ jobs:
     # With every feed stalling, the retries alone take about half an hour. The AWS credentials
     # last one hour, so the job has to end before that.
     timeout-minutes: 45
+    outputs:
+      page: ${{ steps.page.outcome }}
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
       DATA_MONITOR_HOST: ${{ vars.DATA_MONITOR_HOST }}
@@ -72,11 +74,18 @@ jobs:
           role-to-assume: ${{ vars.AWS_ROLE_ARN }}
           aws-region: ${{ vars.AWS_REGION }}
 
+      # Fails if a feed became unknown, a check crashed or a stored file could not be used. By then
+      # the new page is ready, and it is still true, so the steps below put it online anyway. The red
+      # run is there to be noticed: GitHub sends an email about it.
       - name: Collect, check and publish
         run: uv run --no-sync data-monitor run
 
       - name: Hand the page to GitHub Pages
-        if: vars.DATA_MONITOR_HOST == 'github-pages'
+        id: page
+        # The page only exists if the monitor's own tests passed
+        if: >-
+          !cancelled() && vars.DATA_MONITOR_HOST == 'github-pages'
+          && hashFiles('build/site/index.html') != ''
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: build/site
@@ -86,7 +95,7 @@ jobs:
   pages:
     name: Put the page on GitHub Pages
     needs: run
-    if: vars.DATA_MONITOR_HOST == 'github-pages'
+    if: ${{ !cancelled() && needs.run.outputs.page == 'success' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
@@ -98,3 +107,17 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
+
+  # GitHub switches a schedule off when nothing has happened in a public repository for 60 days, and
+  # the monitor would then stop without a sound. Switching it on again starts the 60 days anew.
+  keep-alive:
+    name: Keep the schedule switched on
+    if: github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: write # only this, and only in this job
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/enable"

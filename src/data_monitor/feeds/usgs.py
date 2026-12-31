@@ -21,8 +21,6 @@ from data_monitor.observation import (
 LIVE_URL = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson"
 CATALOG_URL = "https://earthquake.usgs.gov/fdsnws/event/1"
 
-# The live file only ever shows the present, so past hours are read only when asked for.
-CATCHES_UP = False
 NEEDS_CONTACT = False
 AT_ONCE = 3
 WINDOW = timedelta(hours=24)
@@ -60,10 +58,15 @@ def observe(
 
     timing = {}
     if mode == "live":
+        # The file is made again every minute, even if nothing new gets into it. Only the time of
+        # the newest earthquake shows that the catalogue behind it still moves.
+        times = [_from_milliseconds(get_field(feature, "properties.time")) for feature in features]
+        newest = max((when for when in times if when), default=None)
         window = (generated - WINDOW, generated)
         timing = {
             "source_published_at": format_time(generated),
             "delay_seconds": delay_between(generated, observed_at),
+            "newest_record_at": format_time(newest) if newest else None,
         }
 
     tally = Tally(contract, id_field="id")

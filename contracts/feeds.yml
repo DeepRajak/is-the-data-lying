@@ -1,5 +1,10 @@
 # The data contract for every monitored feed: what we expect, and when to complain.
 # Read by the collectors (fields) and by dbt (thresholds), so there is one source of truth.
+#
+# To change a limit without rewriting the past, keep the old set under the feed, oldest first:
+#   earlier_checks: [{until: "2027-03-01T00:00:00Z", checks: {...the old limits...}}]
+# Hours before "until" are then still judged by the limits that applied at the time.
+#
 # A volume ratio is this window's record count divided by the fixed baseline in reference/baselines.json.
 version: 1
 feeds:
@@ -34,7 +39,7 @@ feeds:
     expected_categories: [edit, categorize, log]
     checks:
       freshness_seconds: {warn: 120, fail: 900}       # age of the newest event when we connect live
-      volume_ratio_low: {warn: 0.4, fail: 0.15}
+      volume_ratio_low: {warn: 0.5, fail: 0.25}
       volume_ratio_high: {warn: 4.0}
       missing_field_rate: {warn: 0.001, fail: 0.01}
       duplicate_rate: {warn: 0.001, fail: 0.01}
@@ -52,7 +57,8 @@ feeds:
     expected_categories: [earthquake]
     checks:
       freshness_seconds: {warn: 900, fail: 3600}      # age of the feed file when we fetch it
-      volume_ratio_low: {warn: 0.5, fail: 0.25}
+      quiet_seconds: {warn: 10800, fail: 21600}       # age of the newest earthquake; the longest pause in December 2026 was 50 minutes
+      volume_ratio_low: {warn: 0.6, fail: 0.4}
       volume_ratio_high: {warn: 4.0}                  # a real aftershock swarm can do this, so never a fail
       missing_field_rate: {warn: 0.01, fail: 0.05}
       duplicate_rate: {warn: 0.001, fail: 0.01}

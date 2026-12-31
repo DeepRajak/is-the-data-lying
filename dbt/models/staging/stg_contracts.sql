@@ -1,6 +1,4 @@
--- One row per feed in the contract. This is the only place where thresholds enter the project.
---
--- A limit that the contract does not set is null here, and means "this limit does not apply".
+-- One row per feed in the contract: what it is called and what it should contain.
 
 with contract as (
 
@@ -18,14 +16,7 @@ with contract as (
                 window_minutes INTEGER,
                 max_age_hours DOUBLE,
                 known_fields VARCHAR[],
-                expected_categories VARCHAR[],
-                checks STRUCT(
-                    freshness_seconds STRUCT(warn DOUBLE, fail DOUBLE),
-                    volume_ratio_low STRUCT(warn DOUBLE, fail DOUBLE),
-                    volume_ratio_high STRUCT(warn DOUBLE, fail DOUBLE),
-                    missing_field_rate STRUCT(warn DOUBLE, fail DOUBLE),
-                    duplicate_rate STRUCT(warn DOUBLE, fail DOUBLE)
-                )
+                expected_categories VARCHAR[]
             )[]'
         }
     )
@@ -44,15 +35,5 @@ select
     feed.window_minutes,
     feed.max_age_hours,
     feed.known_fields,
-    feed.expected_categories,
-    feed.checks.freshness_seconds.warn as freshness_warn_above,
-    feed.checks.freshness_seconds.fail as freshness_fail_above,
-    feed.checks.volume_ratio_low.warn as volume_warn_below,
-    feed.checks.volume_ratio_low.fail as volume_fail_below,
-    feed.checks.volume_ratio_high.warn as volume_warn_above,
-    feed.checks.volume_ratio_high.fail as volume_fail_above,
-    feed.checks.missing_field_rate.warn as missing_field_warn_above,
-    feed.checks.missing_field_rate.fail as missing_field_fail_above,
-    feed.checks.duplicate_rate.warn as duplicate_warn_above,
-    feed.checks.duplicate_rate.fail as duplicate_fail_above
+    feed.expected_categories
 from contract, unnest(contract.feeds) with ordinality as listed (feed, feed_order)

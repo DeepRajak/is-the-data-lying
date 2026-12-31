@@ -142,7 +142,7 @@ def test_the_monitor_reads_exactly_the_variables_terraform_prints():
 def test_github_pages_gets_the_page_but_no_way_into_aws():
     jobs = yaml.safe_load(MONITOR)["jobs"]
     pages = jobs["pages"]
-    assert pages["needs"] == "run"  # so a failed check leaves the old page up
+    assert pages["needs"] == "run"
     assert pages["permissions"] == {"pages": "write", "id-token": "write"}
     # The environment replaces the branch in the note that AWS checks, so AWS refuses this job.
     assert pages["environment"]["name"] == "github-pages"
@@ -150,7 +150,11 @@ def test_github_pages_gets_the_page_but_no_way_into_aws():
 
     [hand_over] = [step for step in jobs["run"]["steps"] if "pages" in step.get("uses", "")]
     assert hand_over["with"]["path"] == "build/site"
-    assert hand_over["if"] == pages["if"] == "vars.DATA_MONITOR_HOST == 'github-pages'"
+    # A run can fail after a good page was made. The page goes online, and the run stays red.
+    assert "vars.DATA_MONITOR_HOST == 'github-pages'" in hand_over["if"]
+    assert "hashFiles('build/site/index.html') != ''" in hand_over["if"]
+    assert jobs["run"]["outputs"]["page"] == f"${{{{ steps.{hand_over['id']}.outcome }}}}"
+    assert pages["if"] == "${{ !cancelled() && needs.run.outputs.page == 'success' }}"
 
 
 # ---------- Workflows ----------
@@ -173,7 +177,14 @@ def test_workflows_start_and_reach_only_as_planned():
     assert "refs/heads/main" in monitor["jobs"]["run"]["if"]
 
     jobs = [*ci["jobs"].values(), *monitor["jobs"].values()]
-    assert [job["name"] for job in jobs if "permissions" in job] == ["Put the page on GitHub Pages"]
+    own = {job["name"]: job["permissions"] for job in jobs if "permissions" in job}
+    assert own == {
+        "Put the page on GitHub Pages": {"pages": "write", "id-token": "write"},
+        "Keep the schedule switched on": {"actions": "write"},
+    }
+    # The job with that right runs one fixed command and nothing from this repository.
+    [step] = monitor["jobs"]["keep-alive"]["steps"]
+    assert step["run"].startswith("gh api --method PUT")
     assert all(job["timeout-minutes"] for job in jobs)
 
 

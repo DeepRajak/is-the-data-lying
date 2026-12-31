@@ -1,0 +1,39 @@
+# Unit test for which limits and which usual amount an hour is judged by.
+
+unit_tests:
+  - name: an_hour_is_judged_by_the_limits_of_its_time
+    description: The hour in which a period ends already belongs to the next one.
+    model: int_check_inputs
+    given:
+      - input: ref('fct_observations')
+        format: csv
+        rows: |
+          observation_id,feed_id,hour,observed_at,newest_record_at,fetch_status
+          before,usgs,2026-12-31 05:00:00,2026-12-31 05:10:00,,ok
+          from then on,usgs,2026-12-31 06:00:00,2026-12-31 06:10:00,2026-12-31 05:10:00,ok
+          no baseline,wikimedia,2026-12-31 06:00:00,2026-12-31 07:10:00,,ok
+          not read,usgs,2026-12-31 07:00:00,2026-12-31 07:10:00,,unreachable
+      - input: ref('stg_contracts')
+        rows:
+          - {feed_id: usgs, things: earthquakes}
+          - {feed_id: wikimedia, things: events}
+      - input: ref('stg_limits')
+        format: csv
+        rows: |
+          feed_id,valid_from,valid_to,volume_fail_below
+          usgs,1970-01-01 00:00:00,2026-12-31 06:00:00,0.25
+          usgs,2026-12-31 06:00:00,9999-12-31 00:00:00,0.4
+          wikimedia,1970-01-01 00:00:00,9999-12-31 00:00:00,0.15
+      - input: ref('stg_baselines')
+        format: csv
+        rows: |
+          feed_id,valid_from,valid_to,baseline_count
+          usgs,1970-01-01 00:00:00,2026-12-31 06:00:00,300
+          usgs,2026-12-31 06:00:00,9999-12-31 00:00:00,200
+    expect:
+      format: csv
+      rows: |
+        observation_id,things,volume_fail_below,baseline_count,quiet_seconds
+        before,earthquakes,0.25,300,
+        from then on,earthquakes,0.4,200,3600
+        no baseline,events,0.15,,

@@ -23,6 +23,10 @@ const isOneOf = (...options) => (value) => options.includes(value);
 const orNull = (check) => (value) => value === null || check(value);
 const isStatus = isOneOf(...SEVERITY);
 
+const VERDICTS = { tried: isCount, broken: isCount, suspicious: isCount, healthy: isCount };
+/** A part of the file that may be null, but has to be whole if it is there. */
+const orNullObject = (shape) => (value) => value === null || findProblem(value, shape) === null;
+
 // Mirrors schemas/status.schema.json. An array with one item means "a list of these".
 const SHAPE = {
   schema_version: isOneOf(1),
@@ -41,6 +45,7 @@ const SHAPE = {
       summary: isText,
       last_hour: orNull(isTime),
       last_checked_at: orNull(isTime),
+      valid_until: orNull(isTime),
       record_count: orNull(isCount),
       baseline_count: orNull(isAmount),
       baseline_note: isText,
@@ -62,12 +67,15 @@ const SHAPE = {
       feed_name: isText,
       started_at: isTime,
       ended_at: orNull(isTime),
+      end_is_known: isTrueOrFalse,
       started_before_history: isTrueOrFalse,
       hours_broken: isCount,
       failed_checks: [isText],
     },
   ],
   archive_history: [{ hour: isTime, record_count: isCount, push_count: isCount }],
+  archive_capture: orNullObject({ watched_from: isTime, published: isCount, archived: isCount }),
+  fault_test: orNullObject({ healthy: VERDICTS, faults: [{ label: isText, ...VERDICTS }] }),
 };
 
 /** Returns the path of the first value that does not fit, such as "feeds[0].status", or null. */
@@ -180,6 +188,19 @@ export function relativeTime(iso, now) {
 
 export const isStale = (status, now) => now > Date.parse(status.stale_after);
 
+/**
+ * The feeds as they can be judged at this moment. A result has its own end date: the monitor may
+ * have run a minute ago and still know nothing new about one feed.
+ */
+export function currentFeeds(feeds, now) {
+  return feeds.map((feed) => {
+    const expired = feed.valid_until !== null && now > Date.parse(feed.valid_until);
+    if (!expired || feed.status === "unknown") return feed;
+    const summary = `The newest result is about ${formatMoment(feed.last_hour)}. That is too old to say how this feed is now`;
+    return { ...feed, status: "unknown", summary };
+  });
+}
+
 /** Why the results on screen are old. The monitor is only blamed if this page was able to look. */
 export function oldNotice(staleAfter, loadProblem) {
   if (loadProblem) {
@@ -204,33 +225,29 @@ const VERBS = {
 };
 const verb = (status, count, past) => VERBS[status][(count === 1 ? 0 : 1) + (past ? 2 : 0)];
 
-/** "1 of 3 feeds", or natural words when it is all of them. */
-function whichFeeds(count, total) {
-  if (total === 1) return "the only feed we check";
-  if (count < total) return `${count} of ${total} feeds`;
-  return total === 2 ? "both feeds" : `all ${total} feeds`;
-}
-
 const joinWords = (items) =>
   items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`;
+
+const NAMES_SHOWN = 3;
+
+/** The feeds by name, as long as that stays readable. "All 3 feeds" when nothing sets them apart. */
+function whichFeeds(feeds, total) {
+  if (feeds.length === total && total > 1) return total === 2 ? "both feeds" : `all ${total} feeds`;
+  if (feeds.length <= NAMES_SHOWN) return joinWords(feeds.map(({ name }) => name));
+  return `${feeds.length} of ${total} feeds`;
+}
 
 const DO_NOT_KNOW = "Right now, we don’t know.";
 
 /** The direct answer: a headline about the worst status, then a sentence about the other feeds. */
 export function answer(feeds, stale) {
-  const counts = SEVERITY.map((status) => [status, feeds.filter((f) => f.status === status).length]);
-  const [[worst, worstCount], ...others] = counts.filter(([, count]) => count > 0);
+  const groups = SEVERITY.map((status) => [status, feeds.filter((f) => f.status === status)]);
+  const [[worst, affected], ...others] = groups.filter(([, found]) => found.length > 0);
+  const say = ([status, found]) =>
+    `${whichFeeds(found, feeds.length)} ${verb(status, found.length, stale)}`;
 
-  let rest = "";
-  if (others.length === 1) {
-    const [status, count] = others[0];
-    rest = `The other ${count === 1 ? "one" : count} ${verb(status, count, stale)}.`;
-  } else if (others.length > 1) {
-    const parts = others.map(([status, count]) => `${count} ${verb(status, count, stale)}`);
-    rest = `Of the others, ${joinWords(parts)}.`;
-  }
-
-  const claim = `${whichFeeds(worstCount, feeds.length)} ${verb(worst, worstCount, stale)}.`;
+  const rest = others.map((group) => `${say(group)}.`).join(" ");
+  const claim = `${say([worst, affected])}.`;
   // Old results cannot answer a question about now, so they move into the past tense below it.
   if (stale) {
     const past = `When the monitor last ran, ${claim} ${rest}`.trim();
@@ -264,14 +281,25 @@ export function buildStrip(history, endsAt, hours) {
   });
 }
 
+// Hours at the end of a strip that may still come. GH Archive's newest file is always an hour old.
+const STILL_TO_COME = 2;
+
 /** How many hours ended in each result, for the line below a strip. */
 export function stripSummary(cells) {
   const hours = cells.length;
-  if (cells.every((cell) => cell.status === null)) return `No results in the last ${hours} hours.`;
+  const first = cells.findIndex((cell) => cell.status !== null);
+  if (first === -1) return `No results in the last ${hours} hours.`;
+  const waiting = cells.length - 1 - cells.findLastIndex((cell) => cell.status !== null);
+  const toCome = waiting <= STILL_TO_COME ? waiting : 0;
+  // Only hours that should have a result count as missing one.
+  const due = cells.slice(first, cells.length - toCome);
+
   const parts = [...SEVERITY, null]
-    .map((status) => [status, cells.filter((cell) => cell.status === status).length])
+    .map((status) => [status, due.filter((cell) => cell.status === status).length])
     .filter(([, count]) => count > 0)
     .map(([status, count]) => `${count} ${status ?? "with no result"}`);
+  if (first > 0) parts.push(`${first} from before our first check`);
+  if (toCome > 0) parts.push(`${toCome} not out yet`);
   return `Last ${hours} hours: ${parts.join(", ")}.`;
 }
 
@@ -332,10 +360,11 @@ export const sortIncidents = (incidents) =>
   );
 
 /** When an incident began and ended, without repeating a date that both share. */
-export function incidentPeriod({ started_at, ended_at, started_before_history }) {
+export function incidentPeriod({ started_at, ended_at, end_is_known, started_before_history }) {
   // Broken in the very first hour we have: it may have started then, or before we looked.
   const start = `${formatMoment(started_at)}${started_before_history ? " or earlier" : ""}`;
   if (ended_at === null) return `Since ${start}`;
+  if (!end_is_known) return `${start} to at least ${formatMoment(ended_at)}, when we lost track of it`;
   if (started_before_history) return `From ${start} to ${formatMoment(ended_at)}`;
   if (formatDate(started_at) !== formatDate(ended_at)) return `${start} to ${formatMoment(ended_at)}`;
   return `${formatDate(started_at)}, ${formatClock(started_at)} to ${formatClock(ended_at)} UTC`;
@@ -387,7 +416,7 @@ export function archiveStory(samples) {
     notes: [
       `Pushes made up ${startShare} of events in ${start} and ${endShare} in ${end}.`,
       `The title compares the total of ${start} with the total of ${end}.`,
-      "These samples were measured once. The hourly checks above do not update them.",
+      "These samples were measured once. The hourly checks do not update them.",
     ],
   };
 }
@@ -425,4 +454,35 @@ export function monthTicks(samples) {
 export function describeSample({ hour, record_count, push_count }) {
   const pushes = push_count === 1 ? "1 of them a push" : `${formatCount(push_count)} of them pushes`;
   return `${formatMoment(hour)}: ${plural(record_count, "event")}, ${pushes}`;
+}
+
+/** Was it the archive, or was GitHub just quieter? Both sides counted, event by event. */
+export function captureNote(capture) {
+  if (capture === null) return "";
+  const { watched_from, published, archived } = capture;
+  const share = archived === 0 ? "none" : percent(archived / published);
+  return (
+    `Did GitHub simply get quieter? On ${formatDate(watched_from)} we read GitHub’s own public ` +
+    `event feed and noted ${plural(published, "recent event")}. The archive’s files for those hours have ` +
+    `${share} of them (${formatCount(archived)}).`
+  );
+}
+
+// ---------- The test of the monitor itself ----------
+
+/** One sentence about the false alarms, and a row for each way of breaking the data. */
+export function faultTest({ healthy, faults }) {
+  const alarms = healthy.broken + healthy.suspicious;
+  const tested = plural(healthy.tried, "healthy sample");
+  return {
+    summary:
+      alarms === 0
+        ? `It raised no false alarm in ${tested}.`
+        : `It raised ${plural(alarms, "false alarm")} in ${tested}.`,
+    rows: faults.map(({ label, tried, broken, suspicious, healthy: missed }) => ({
+      label,
+      cells: [broken, suspicious, missed].map((count) => (count === 0 ? "–" : percent(count / tried))),
+      missed: missed / tried,
+    })),
+  };
 }

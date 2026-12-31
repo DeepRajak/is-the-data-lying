@@ -26,7 +26,8 @@
     "unexpected_fields": {"type": "array", "items": {"type": "string"}},
     "category_counts": {"type": "array", "items": {"type": "object", "additionalProperties": false, "required": ["category", "record_count"], "properties": {"category": {"type": "string"}, "record_count": {"type": "integer", "minimum": 1}}}},
     "source_published_at": {"oneOf": [{"$ref": "#/$defs/ts"}, {"type": "null"}]},
-    "delay_seconds": {"type": ["number", "null"], "minimum": 0, "description": "Null when it cannot be measured, such as in a backfill."}
+    "delay_seconds": {"type": ["number", "null"], "minimum": 0, "description": "Null when it cannot be measured, such as in a backfill."},
+    "newest_record_at": {"oneOf": [{"$ref": "#/$defs/ts"}, {"type": "null"}], "description": "When the newest record happened. Only for feeds whose own date says nothing about that. Files from before this field existed do not have it."}
   },
   "$defs": {"ts": {"type": "string", "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$"}}
 }

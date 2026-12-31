@@ -37,5 +37,7 @@ select
         else
             {{ say_count('record_count', 'things') }} || ', ' || {{ say_percent('observed_value') }}
             || ' of the usual ' || format('{:,}', round(baseline_count)::bigint)
+            -- An odd-looking number that passes needs its rule beside it
+            || coalesce('; we warn below ' || round(warn_below * 100)::int || '%', '')
     end as detail
 from scored

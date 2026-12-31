@@ -809,3 +809,31 @@ footer {
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }
+
+/* ---------- The test of the monitor itself ---------- */
+
+.proof tbody th {
+  font-weight: inherit;
+  text-align: left;
+}
+
+/* What it mostly misses stands out by weight as well, not by colour alone. */
+.proof .missed :is(th, td:last-child) {
+  font-weight: 700;
+}
+
+/* ---------- Use it yourself ---------- */
+
+pre {
+  overflow-x: auto;
+  padding: 0.9rem 1rem;
+  background: var(--paper);
+  font-size: 0.85rem;
+  line-height: 1.6;
+}
+
+.badges {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}

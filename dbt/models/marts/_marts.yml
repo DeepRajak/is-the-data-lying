@@ -85,6 +85,10 @@ models:
         description: When the feed says it published the data. Null if it does not say.
       - name: delay_seconds
         description: How far behind the data was. Null when that cannot be measured, as in most backfills.
+      - name: newest_record_at
+        description: When the newest record happened, for a feed whose own date does not show that.
+      - name: source_file
+        description: The file this row was read from.
 
   - name: fct_check_results
     description: One row per observation and check, always all seven.
@@ -185,7 +189,12 @@ models:
                 to: ref('dim_feed_status')
                 field: feed_id
       - name: ended_at
-        description: The first later hour that was not broken. Null while the incident is open.
+        description: >
+          The first later hour that was not broken. Null while the incident is open. If we stopped
+          checking for too long, the end of the last hour that we saw broken.
+      - name: end_is_known
+        description: False when we lost track of the incident instead of seeing it end.
+        data_tests: [not_null]
       - name: started_before_history
         description: >
           True when the first broken hour is also the oldest hour we have, so the real start may be
@@ -215,6 +224,8 @@ models:
         data_tests: [not_null]
       - name: last_checked_at
         description: When our checker looked at last_hour.
+      - name: valid_until
+        description: When last_hour becomes too old to say how the feed is now.
       - name: judged_at
         description: The run time that the status was worked out for.
       - name: feed_order

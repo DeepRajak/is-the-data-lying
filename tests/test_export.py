@@ -31,6 +31,7 @@ create table dim_feed_status (
     unit varchar default 'things per hour',
     summary varchar default 'A sentence',
     last_checked_at timestamp,
+    valid_until timestamp,
     record_count bigint,
     baseline_count double default 250,
     baseline_note varchar default 'A note',
@@ -67,6 +68,7 @@ create table fct_incidents (
     feed_id varchar,
     started_at timestamp,
     ended_at timestamp,
+    end_is_known boolean default true,
     hours_broken bigint,
     started_before_history boolean default false,
     failed_checks varchar[] default ['volume']

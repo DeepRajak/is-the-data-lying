@@ -52,6 +52,8 @@ select
     end as summary,
     judged.observation_id,
     judged.last_hour,
+    -- From this moment on the judgement is too old to count, also for someone who left the page open
+    judged.last_hour + interval 1 hour + judged.max_age_hours * interval 1 hour as valid_until,
     observations.observed_at as last_checked_at,
     observations.record_count,
     baselines.baseline_count,
@@ -60,6 +62,7 @@ select
     {{ run_time() }} as judged_at
 from judged
 left join {{ ref('fct_observations') }} as observations using (observation_id)
-left join {{ ref('stg_baselines') }} as baselines on judged.feed_id = baselines.feed_id
+left join {{ ref('stg_baselines') }} as baselines
+    on judged.feed_id = baselines.feed_id and baselines.valid_to = {{ end_of_time() }}
 left join {{ ref('fct_check_results') }} as volume
     on judged.observation_id = volume.observation_id and volume.check_name = 'volume'

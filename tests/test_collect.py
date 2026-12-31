@@ -17,6 +17,7 @@ from data_monitor.collect import (
     REFUSED,
     SKIPPED,
     STORED,
+    UNREACHED,
     collect,
     hours_to_check,
 )
@@ -84,24 +85,43 @@ def stored(storage: LocalStorage, feed_id: str) -> dict[int, dict]:
 
 
 def test_only_the_newest_hour_of_each_feed_is_live():
-    assert hours_to_check("gharchive", NOW, 3, backfill=False) == [
+    assert hours_to_check("gharchive", NOW, 3) == [
         (at(8), "live"),  # hour 9 has not ended yet
         (at(7), "backfill"),
         (at(6), "backfill"),
     ]
-    assert hours_to_check("wikimedia", NOW, 2, backfill=False) == [
+    assert hours_to_check("wikimedia", NOW, 2) == [
         (at(9), "live"),
         (at(8), "backfill"),
     ]
 
 
-def test_usgs_looks_back_only_when_asked():
-    assert hours_to_check("usgs", NOW, 6, backfill=False) == [(at(9), "live")]
-    assert hours_to_check("usgs", NOW, 3, backfill=True) == [
-        (at(9), "live"),
-        (at(8), "backfill"),
-        (at(7), "backfill"),
-    ]
+def test_hours_that_github_never_started_a_run_for_are_filled_in(run, storage, feeds):
+    # Its scheduler skips runs when it is busy. Two days back is far enough for a bad weekend.
+    outcomes = run()
+    assert outcomes == {STORED: 3 * 48}
+    for feed_id in FEEDS:
+        modes = [mode for checked, _, mode in feeds.checked if checked == feed_id]
+        assert modes == ["live", *["backfill"] * 47]
+
+
+def test_catching_up_does_not_take_for_ever(storage, feeds, contracts):
+    now = NOW
+
+    def slow_clock():  # every look at the clock costs a minute
+        nonlocal now
+        now += timedelta(minutes=1)
+        return now
+
+    outcomes = collect(storage, None, contracts, feed_ids=["wikimedia"], clock=slow_clock)
+    assert 1 <= outcomes[STORED] < 10
+    assert outcomes[STORED] + outcomes[SKIPPED] == 48
+
+
+def test_feeds_that_cannot_be_reached_are_counted(run, feeds):
+    for feed_id in FEEDS:
+        feeds.problems[feed_id] = FeedError("unreachable", "No answer")
+    assert run(hours=2) == {STORED: 3, SKIPPED: 3, UNREACHED: 3}
 
 
 def test_hours_already_stored_as_good_are_skipped_and_failed_ones_are_repaired(run, storage, feeds):
@@ -128,7 +148,7 @@ def test_a_bug_in_a_collector_is_not_blamed_on_the_feed(run, storage, feeds, cap
 
     outcomes = run(hours=2)
 
-    assert outcomes == {STORED: 3, CRASHED: 2}
+    assert outcomes == {STORED: 4, CRASHED: 2}
     assert stored(storage, "wikimedia") == {}
     assert stored(storage, "gharchive")[8]["fetch_status"] == "ok"
     assert stored(storage, "usgs")[9]["fetch_status"] == "ok"
@@ -227,7 +247,7 @@ class BrokenStorage(LocalStorage):
 def test_a_refused_store_is_reported_and_other_feeds_are_still_saved(tmp_path, contracts, feeds):
     storage = BrokenStorage(tmp_path, broken="feed=gharchive")
     outcomes = collect(storage, None, contracts, hours=2, clock=lambda: NOW)
-    assert outcomes == {NOT_STORED: 2, STORED: 3}
+    assert outcomes == {NOT_STORED: 2, STORED: 4}
     assert not any(feed_id == "gharchive" for feed_id, *_ in feeds.checked)
 
 
@@ -274,7 +294,7 @@ def pretend_internet(request: httpx.Request) -> httpx.Response:
 def test_every_kind_of_outcome_in_one_run(run, storage, client_for, capsys):
     outcomes = run(client_for(pretend_internet), hours=2)
 
-    assert outcomes == {NOT_DUE: 1, STORED: 2, REFUSED: 1, SKIPPED: 1}
+    assert outcomes == {NOT_DUE: 1, STORED: 3, REFUSED: 1, SKIPPED: 1}
     assert list(stored(storage, "gharchive")) == [7]  # hour 8 is only 40 minutes late, so not yet
     assert stored(storage, "wikimedia") == {}  # a refusal says nothing about the feed
     assert stored(storage, "usgs")[9]["record_count"] == 1
@@ -287,7 +307,8 @@ def test_every_kind_of_outcome_in_one_run(run, storage, client_for, capsys):
         "The server refused our checker (HTTP 403)",
         "wikimedia  left alone until the next run, with 1 more to check",
         "usgs       2026-12-31 09:00 UTC  live     ok: 1 records, delay 60 s",
-        "Summary: 1 not due yet, 2 stored, 1 refused, 1 skipped",
+        "usgs       2026-12-31 08:00 UTC  backfill ok: 1 records",
+        "Summary: 1 not due yet, 3 stored, 1 refused, 1 skipped",
     ]
 
 
@@ -300,7 +321,7 @@ def test_a_failed_recheck_leaves_the_good_result_alone(run, storage, feeds, cont
         raise FeedError("unreachable", "No answer")
 
     feeds.observe = fail_after_the_other_run_succeeded
-    assert run(feed_ids=["usgs"]) == {KEPT: 1}
+    assert run(feed_ids=["usgs"], hours=1) == {KEPT: 1}
     assert stored(storage, "usgs")[9]["fetch_status"] == "ok"
 
 

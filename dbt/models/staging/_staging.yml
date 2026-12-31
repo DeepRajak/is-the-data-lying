@@ -6,7 +6,7 @@ models:
       so that the tests do not read every raw file again.
 
   - name: stg_contracts
-    description: One row per monitored feed, with its description and every threshold.
+    description: One row per monitored feed, with its description and what it should contain.
     columns:
       - name: feed_id
         data_tests: [unique, not_null]
@@ -32,15 +32,33 @@ models:
           required, because without it an old result would count as current for ever.
         data_tests: [not_null]
 
+  - name: stg_limits
+    description: One row per feed and period, with every limit that held in it.
+    columns:
+      - name: feed_id
+        data_tests: [not_null]
+      - name: valid_from
+        description: The first moment these limits apply to.
+        data_tests: [not_null]
+      - name: valid_to
+        description: The first moment they no longer apply to. Far in the future for the current ones.
+        data_tests: [not_null]
+
   - name: stg_baselines
-    description: One row per feed with a fixed baseline. A feed without one gets no volume check.
+    description: >
+      One row per feed and period, with the usual amount in it. A feed without one gets no volume check.
     columns:
       - name: feed_id
         data_tests:
-          - unique
           - not_null
           # A misspelt feed id would otherwise just switch that feed's volume check off
           - relationships:
               arguments:
                 to: ref('stg_contracts')
                 field: feed_id
+      - name: valid_from
+        description: The first moment this usual amount applies to.
+        data_tests: [not_null]
+      - name: valid_to
+        description: The first moment it no longer applies to. Far in the future for the current one.
+        data_tests: [not_null]

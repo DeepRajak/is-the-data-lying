@@ -21,22 +21,23 @@ results in the data bucket, builds the page and uploads it.
 
 ## What it costs
 
-**About 0.50 US dollars a month before tax**, almost all of it for S3 requests. Each run reads the
-last 14 days again: 3 feeds x 24 hours x 14 days = 1,008 files. A month of 30 days has 720 runs.
+**About 0.25 US dollars a month before tax**, almost all of it for S3 requests. Finished days are kept
+in one file per month, so a run only reads those and the small files of the last four days: 3 feeds x
+24 hours x 4 days = 288, and 12 more after a year. A month of 30 days has 720 runs.
 
 | Item | Arithmetic | US dollars a month |
 | --- | --- | --- |
-| Reading files | 1,008 x 720 = 725,760 requests, at 0.004 per 10,000 | 0.29 |
-| Listing folders | 3 feeds x 15 dates x 720 = 32,400 requests, at 0.005 per 1,000 | 0.16 |
+| Reading files | 300 x 720 = 216,000 requests, at 0.004 per 10,000 | 0.09 |
+| Listing folders | (3 feeds x 4 dates + 1) x 720 = 9,360 requests, at 0.005 per 1,000 | 0.05 |
 | Writing files | about 10 x 720 = 7,200 requests, at 0.005 per 1,000 | 0.04 |
-| Checking what is already stored | about 13 x 720 = 9,360 requests, at 0.004 per 10,000 | under 0.01 |
+| Checking what is already stored | 3 feeds x 48 hours x 720 = 103,680 requests, at 0.004 per 10,000 | 0.04 |
 | Storage | about 32 MB after a year, at 0.023 per GB | under 0.01 |
 | Refreshing the page | 744 a month at most, and the first 1,000 are free | 0 |
 | Visitors | 1 TB and 10 million requests a month are free | 0 |
-| **Total** | | **about 0.49** |
+| **Total** | | **about 0.22** |
 
 These are the prices for `us-east-1`. In the other regions this guide mentions, the same arithmetic
-gives 0.46 to 0.54. Sources: [S3 prices](https://aws.amazon.com/s3/pricing/),
+gives much the same. Sources: [S3 prices](https://aws.amazon.com/s3/pricing/),
 [CloudFront prices](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/),
 [refreshing files](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/PayingForInvalidation.html),
 [budgets](https://aws.amazon.com/aws-cost-management/aws-budgets/pricing/).
@@ -243,15 +244,8 @@ git commit -m "Measure the Wikimedia baseline"
 git push
 ```
 
-A new monitor has little history. To fill in the last 48 hours, which is optional, run this in the
-same window:
-
-```powershell
-$env:DATA_MONITOR_STORAGE = "s3://YOUR-DATA-BUCKET"
-uv run data-monitor collect --backfill --hours 48
-```
-
-If it stops halfway, run it again: hours that were stored successfully are skipped.
+The first run also fills in the last 48 hours, as far as it gets in eight minutes per feed. The next
+runs do the rest.
 
 Then on GitHub open **Actions** > **Monitor** > **Run workflow**. Until the first run has finished,
 the page's address only shows an "AccessDenied" message. After that it runs every hour by itself.
@@ -284,11 +278,13 @@ Look again a few hours later to see that runs also start on their own.
 The job is planned for minute 17 of every hour.
 [GitHub does not promise that](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule):
 
-- Runs can start late, and at busy times some are dropped. The next run fills in what was missed for
-  GH Archive and Wikimedia, up to six hours back. USGS is only checked for the current hour, so a
-  missed run leaves a gap there.
+- Runs can start late, and at busy times some are dropped. The next run fills in what was missed,
+  up to 48 hours back.
 - In a public repository, scheduled workflows are switched off after 60 days without activity in the
-  repository. To continue, enable the workflow again on the **Actions** tab.
+  repository. The job `keep-alive` switches the workflow on again in every run, which is meant to
+  prevent that. If it ever fails to, enable the workflow on the **Actions** tab.
+- A red run does not mean that the page is wrong. It also turns red when the page is fine but the
+  monitor could not see a feed any more, so that somebody looks. The log says which it was.
 
 If runs stop for more than three hours, the page stays online and says that the monitor is late. If
 a run fails, GitHub can

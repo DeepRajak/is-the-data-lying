@@ -70,8 +70,8 @@ def write_three_troubled_feeds(build_dir: Path) -> None:
         observation("wikimedia", hours_ago(n)) for n in range(1, 30) if n not in broken
     ]
 
-    observations += [observation("usgs", hours_ago(n)) for n in (3, 2, 1)]
-    observations += [failed_observation("usgs", hours_ago(0))]
+    observations += [observation("usgs", hours_ago(n)) for n in (3, 2)]
+    observations += [failed_observation("usgs", hours_ago(n)) for n in (1, 0)]
     write_build_folder(build_dir, observations)
 
 
@@ -218,7 +218,7 @@ def test_archive_at_two_percent_without_pushes(troubled):
     feed = troubled["feeds"]["gharchive"]
     assert feed["status"] == "broken"
     assert feed["summary"] == (
-        "2,638 events, about 2% of the usual 146,000. "
+        "2,638 events, about 2% of the usual 146,000; we warn below 70%. "
         "No PushEvent records at all; they are expected in every hour"
     )
     assert results(feed) == {
@@ -249,10 +249,21 @@ def test_unreachable_feed(troubled):
 def test_incidents(troubled):
     assert troubled["incidents"] == [
         {
+            "feed_id": "usgs",
+            "feed_name": "USGS earthquakes",
+            "started_at": "2026-12-31T11:00:00Z",
+            "ended_at": None,
+            "end_is_known": True,
+            "started_before_history": False,
+            "hours_broken": 2,
+            "failed_checks": ["availability"],
+        },
+        {
             "feed_id": "gharchive",
             "feed_name": "GH Archive",
             "started_at": "2026-12-31T06:00:00Z",
             "ended_at": None,
+            "end_is_known": True,
             "started_before_history": False,
             "hours_broken": 5,  # the unchecked hour in the middle is not counted
             "failed_checks": ["volume", "categories"],
@@ -262,6 +273,7 @@ def test_incidents(troubled):
             "feed_name": "Wikimedia recent changes",
             "started_at": "2026-12-30T16:00:00Z",
             "ended_at": "2026-12-30T18:00:00Z",
+            "end_is_known": True,
             "started_before_history": False,
             "hours_broken": 2,
             "failed_checks": ["volume", "categories"],
@@ -276,7 +288,7 @@ def test_hours_come_from_the_files_not_from_the_folder_names(troubled):
     assert feed["history"] == [
         {"hour": "2026-12-31T09:00:00Z", "status": "healthy", "record_count": 240},
         {"hour": "2026-12-31T10:00:00Z", "status": "healthy", "record_count": 240},
-        {"hour": "2026-12-31T11:00:00Z", "status": "healthy", "record_count": 240},
+        {"hour": "2026-12-31T11:00:00Z", "status": "broken", "record_count": None},
         {"hour": "2026-12-31T12:00:00Z", "status": "broken", "record_count": None},
     ]
 
@@ -290,6 +302,7 @@ def test_feed_checked_too_long_ago_is_unknown_even_if_it_was_healthy(quiet):
         "so we cannot say how this feed is now"
     )
     assert feed["last_hour"] == "2026-12-31T05:00:00Z"
+    assert feed["valid_until"] == "2026-12-31T11:00:00Z"  # five hours after that hour ended
 
 
 def test_feed_never_checked_is_still_listed_as_unknown(quiet):
@@ -314,7 +327,7 @@ def test_check_that_could_not_be_measured_is_not_called_passed(quiet):
     [
         ("repeated key", "unique_fct_observations_observation_id"),
         ("odd file", '"plenty"'),
-        ("empty file", "assert_every_file_became_one_row"),
+        ("empty file", "assert_every_file_was_read"),
     ],
 )
 def test_bad_data_fails_the_build(builds, name, reason):

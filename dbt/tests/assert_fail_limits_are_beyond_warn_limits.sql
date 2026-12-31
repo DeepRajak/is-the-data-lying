@@ -2,8 +2,9 @@
 -- Where only one of the two is set, the comparison is null and there is nothing to compare.
 
 select feed_id
-from {{ ref('stg_contracts') }}
+from {{ ref('stg_limits') }}
 where freshness_fail_above < freshness_warn_above
+    or quiet_fail_above < quiet_warn_above
     or volume_fail_below > volume_warn_below
     or volume_fail_above < volume_warn_above
     or volume_warn_above < volume_warn_below

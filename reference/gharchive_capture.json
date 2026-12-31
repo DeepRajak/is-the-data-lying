@@ -1,0 +1,109 @@
+{
+  "version": 1,
+  "watched_from": "2026-12-31T15:18:06Z",
+  "archive_hours": [
+    "2026-12-31T14:00:00Z",
+    "2026-12-31T15:00:00Z"
+  ],
+  "published": 3616,
+  "archived": 65,
+  "kinds": [
+    {
+      "kind": "PullRequestEvent",
+      "published": 1290,
+      "archived": 17
+    },
+    {
+      "kind": "IssuesEvent",
+      "published": 711,
+      "archived": 17
+    },
+    {
+      "kind": "IssueCommentEvent",
+      "published": 670,
+      "archived": 11
+    },
+    {
+      "kind": "PullRequestReviewEvent",
+      "published": 291,
+      "archived": 3
+    },
+    {
+      "kind": "PullRequestReviewCommentEvent",
+      "published": 230,
+      "archived": 11
+    },
+    {
+      "kind": "WatchEvent",
+      "published": 189,
+      "archived": 2
+    },
+    {
+      "kind": "ReleaseEvent",
+      "published": 169,
+      "archived": 4
+    },
+    {
+      "kind": "ForkEvent",
+      "published": 38,
+      "archived": 0
+    },
+    {
+      "kind": "MemberEvent",
+      "published": 10,
+      "archived": 0
+    },
+    {
+      "kind": "PublicEvent",
+      "published": 7,
+      "archived": 0
+    },
+    {
+      "kind": "CommitCommentEvent",
+      "published": 5,
+      "archived": 0
+    },
+    {
+      "kind": "GollumEvent",
+      "published": 5,
+      "archived": 0
+    },
+    {
+      "kind": "DiscussionEvent",
+      "published": 1,
+      "archived": 0
+    }
+  ],
+  "late_kinds": [
+    {
+      "kind": "PushEvent",
+      "events": 1567,
+      "youngest_hours": 11.5,
+      "median_hours": 24.2
+    },
+    {
+      "kind": "CreateEvent",
+      "events": 261,
+      "youngest_hours": 11.5,
+      "median_hours": 24.3
+    },
+    {
+      "kind": "DeleteEvent",
+      "events": 114,
+      "youngest_hours": 11.5,
+      "median_hours": 20.7
+    },
+    {
+      "kind": "PullRequestEvent",
+      "events": 38,
+      "youngest_hours": 1.1,
+      "median_hours": 17.3
+    },
+    {
+      "kind": "PublicEvent",
+      "events": 15,
+      "youngest_hours": 3.3,
+      "median_hours": 309.3
+    }
+  ]
+}

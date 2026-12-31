@@ -34,7 +34,6 @@ NEEDS_CONTACT = True
 AT_ONCE = 1
 SECONDS_BETWEEN = 1
 
-CATCHES_UP = True
 WINDOW = timedelta(minutes=1)
 LEAD_IN = timedelta(seconds=5)  # start early, because events arrive slightly out of order
 SETTLING_TIME = timedelta(minutes=1)  # wait until there are events past the end of the window

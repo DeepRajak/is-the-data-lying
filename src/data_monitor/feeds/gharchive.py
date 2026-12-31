@@ -20,7 +20,6 @@ from data_monitor.observation import (
     utc_now,
 )
 
-CATCHES_UP = True
 NEEDS_CONTACT = False
 AT_ONCE = 3
 WINDOW = timedelta(hours=1)

@@ -1,4 +1,4 @@
--- One row per raw observation file.
+-- One row per stored observation.
 --
 -- The columns and types are written out, never detected. With detection, one odd file could change
 -- a column's type for every feed, and times would be shifted into the time zone of this machine.
@@ -25,6 +25,7 @@
     "category_counts": "STRUCT(category VARCHAR, record_count BIGINT)[]",
     "source_published_at": "VARCHAR",
     "delay_seconds": "DOUBLE",
+    "newest_record_at": "VARCHAR",
 } %}
 
 with raw as (
@@ -33,8 +34,9 @@ with raw as (
     -- error, when it only means that every feed is unknown.
     select
         {%- for name, type in columns.items() %}
-        null::{{ type }} as {{ name }}{{ "," if not loop.last }}
+        null::{{ type }} as {{ name }},
         {%- endfor %}
+        null::varchar as source_file
     where false
 
     union all by name
@@ -43,11 +45,12 @@ with raw as (
     from read_json(
         {{ build_file("raw/**/*.json") }},
         columns = {{ columns }},
-        -- One object per file, however it is laid out
+        -- One object after another, however they are laid out
         format = 'unstructured',
         -- The folders are named feed=, date= and hour=. Trust what the file says, not where it is.
         hive_partitioning = false,
-        allow_empty = true
+        allow_empty = true,
+        filename = 'source_file'
     )
 
 )
@@ -73,5 +76,7 @@ select
     unexpected_fields,
     category_counts,
     {{ parse_utc("source_published_at") }} as source_published_at,
-    delay_seconds
+    delay_seconds,
+    {{ parse_utc("newest_record_at") }} as newest_record_at,
+    source_file
 from raw

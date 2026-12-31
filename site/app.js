@@ -4,11 +4,14 @@ import {
   archiveStory,
   axisTicks,
   buildStrip,
+  captureNote,
   checksSummary,
   columnPositions,
   countUnit,
+  currentFeeds,
   describeHour,
   describeSample,
+  faultTest,
   formatAxis,
   formatClock,
   formatCount,
@@ -279,7 +282,7 @@ function samplesTable(samples) {
   return el(
     "details",
     { id: "samples-table" },
-    el("summary", {}, "Show the numbers as a table"),
+    el("summary", { id: "samples-table-toggle" }, "Show the numbers as a table"),
     el(
       "table",
       {},
@@ -331,10 +334,10 @@ function checksPanel(feed) {
   return el(
     "details",
     { id: `checks-${feed.id}` },
-    el("summary", {}, checksSummary(feed.checks)),
-    rows.length > 0 && el("ul", { class: "checks" }, ...rows),
+    el("summary", { id: `checks-${feed.id}-toggle` }, checksSummary(feed.checks)),
+    rows.length > 0 && el("ul", { class: "checks", role: "list" }, ...rows),
     feed.last_checked_at && el("p", {}, `Checked on ${formatMoment(feed.last_checked_at)}.`),
-    el("p", {}, `How the usual amount was set: ${feed.baseline_note}`),
+    el("p", {}, `How the usual amount was set: ${feed.baseline_note.replace(/\.?$/, ".")}`),
   );
 }
 
@@ -362,7 +365,12 @@ function feedCard(feed, endsAt, stale) {
         "p",
         { class: "about" },
         `${feed.description} `,
-        homepage && el("a", { href: homepage, rel: "noreferrer" }, `Visit ${feed.name}`),
+        homepage &&
+          el(
+            "a",
+            { href: homepage, rel: "noreferrer", id: `visit-${feed.id}` },
+            `Visit ${feed.name}`,
+          ),
       ),
     ),
     el("div", { class: "evidence" }, stripChart(feed, endsAt), checksPanel(feed)),
@@ -370,16 +378,16 @@ function feedCard(feed, endsAt, stale) {
 }
 
 /** Draws every feed, the worst first. */
-function showFeeds(status, stale) {
+function showFeeds(status, feeds, stale) {
   // Every strip ends at the same hour, so trouble in two feeds at once lines up on the page.
   const endsAt = Date.parse(status.generated_at);
   byId("feed-list").replaceChildren(
-    ...sortFeeds(status.feeds).map((feed) => feedCard(feed, endsAt, stale)),
+    ...sortFeeds(feeds).map((feed) => feedCard(feed, endsAt, stale)),
   );
 }
 
 /** Draws the section about the year of GH Archive samples. */
-function showStory(samples) {
+function showStory(samples, capture) {
   const { title, notes } = archiveStory(samples);
   byId("story-title").textContent = title;
   if (samples.length === 0) {
@@ -391,7 +399,8 @@ function showStory(samples) {
   const honest =
     "Each column is one sampled hour a week, not a continuous record. " +
     "What happened between samples is not shown.";
-  byId("story-notes").replaceChildren(...[honest, ...notes].map((text) => el("p", {}, text)));
+  const paragraphs = [captureNote(capture), honest, ...notes].filter(Boolean);
+  byId("story-notes").replaceChildren(...paragraphs.map((text) => el("p", {}, text)));
   byId("story-chart").replaceChildren(...samplesChart(samples), samplesTable(samples));
 }
 
@@ -417,11 +426,9 @@ function incidentItem(incident, labels, uncertain) {
 }
 
 /** Lists the incidents, with the older ones folded away. */
-function showIncidents({ feeds, incidents, history_days }, stale) {
-  const days = `the last ${plural(history_days, "day")}`;
-  byId("incidents-span").textContent = `The monitor keeps ${days} of results.`;
+function showIncidents(incidents, feeds, stale) {
   if (incidents.length === 0) {
-    byId("incident-list").replaceChildren(el("p", { class: "empty" }, `No incidents in ${days}.`));
+    byId("incident-list").replaceChildren(el("p", { class: "empty" }, "No incidents so far."));
     return;
   }
   // Incidents name their failed checks by id. Borrow the readable labels the feeds already carry.
@@ -434,12 +441,47 @@ function showIncidents({ feeds, incidents, history_days }, stale) {
     incidentItem(incident, labels, stale || unknown.has(incident.feed_id)),
   );
   const older = items.splice(INCIDENTS_SHOWN);
-  const list = (rows) => el("ul", { class: "incidents" }, ...rows);
+  const list = (rows) => el("ul", { class: "incidents", role: "list" }, ...rows);
   byId("incident-list").replaceChildren(list(items));
   if (older.length > 0) {
-    const summary = el("summary", {}, `Show ${plural(older.length, "older incident")}`);
+    const words = `Show ${plural(older.length, "older incident")}`;
+    const summary = el("summary", { id: "older-incidents-toggle" }, words);
     byId("incident-list").append(el("details", { id: "older-incidents" }, summary, list(older)));
   }
+}
+
+/** What the monitor noticed when healthy data was broken on purpose. */
+function showProof(test) {
+  byId("proof").hidden = test === null;
+  if (test === null) return;
+  const { summary, rows } = faultTest(test);
+  byId("proof-summary").textContent = summary;
+  const titles = ["What we broke", "Called broken", "Called suspicious", "Missed"];
+  byId("proof-table").replaceChildren(
+    el(
+      "table",
+      { class: "proof" },
+      el("thead", {}, el("tr", {}, ...titles.map((text) => el("th", { scope: "col" }, text)))),
+      el(
+        "tbody",
+        {},
+        ...rows.map(({ label, cells, missed }) =>
+          el(
+            "tr",
+            missed > 0.5 ? { class: "missed" } : {},
+            el("th", { scope: "row" }, label),
+            ...cells.map((text) => el("td", {}, text)),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+/** One badge for each feed, as others would see it in a README. */
+function showBadges(feeds) {
+  const badge = ({ id, name }) => el("img", { src: `badges/${id}.svg`, alt: `Badge of ${name}`, height: 20 });
+  byId("badges").replaceChildren(...feeds.map(badge));
 }
 
 /** Shows or hides the warning that the results are old. */
@@ -454,7 +496,9 @@ function showOldNotice({ stale_after }, stale, problem) {
 
 /** Puts the answer to the question in the title at the top of the page. */
 function showAnswer(state, headline, ...more) {
-  byId("answer").replaceChildren(el("p", { class: "verdict" }, icon(state), headline), ...more);
+  const next = el("div", {}, el("p", { class: "verdict" }, icon(state), headline), ...more);
+  // Screen readers read this out whenever it changes, so leave it alone if it says the same.
+  if (byId("answer").textContent !== next.textContent) byId("answer").replaceChildren(...next.children);
 }
 
 /** Says how long ago the feeds were checked. */
@@ -467,31 +511,40 @@ function showClock({ generated_at }) {
 
 // ---------- Loading and refreshing ----------
 
-let shown = null; // What is on screen: { status, stale, problem }
+let shown = null; // What is on screen: { status, stale, problem, expired }
+
+/** How many feeds have a result that has become too old since the file was made. */
+const expiredCount = ({ feeds }) =>
+  currentFeeds(feeds, Date.now()).filter((feed, index) => feed !== feeds[index]).length;
 
 /** Draws the whole page, unless nothing on it would change. */
 function render(status, loadProblem) {
   const stale = isStale(status, Date.now());
   const problem = stale ? loadProblem : ""; // One missed refresh is no news while results are fresh.
+  const feeds = currentFeeds(status.feeds, Date.now());
+  const expired = expiredCount(status);
   const sameFile = shown?.status.generated_at === status.generated_at;
-  if (sameFile && shown.stale === stale && shown.problem === problem) return;
+  const sameState = shown?.stale === stale && shown.problem === problem && shown.expired === expired;
+  if (sameFile && sameState) return;
 
   // Redrawing must not close what someone has opened or lose their place.
   const opened = [...document.querySelectorAll("details[open]")].map((details) => details.id);
   const focused = document.activeElement?.id;
 
-  const { worst, headline, rest } = answer(status.feeds, stale);
+  const { worst, headline, rest } = answer(feeds, stale);
   showOldNotice(status, stale, problem);
   showAnswer(worst, headline, el("p", { class: "rest" }, rest));
   showClock(status);
-  showFeeds(status, stale);
-  showStory(status.archive_history);
-  showIncidents(status, stale);
+  showFeeds(status, feeds, stale);
+  showStory(status.archive_history, status.archive_capture);
+  showIncidents(status.incidents, feeds, stale);
+  showProof(status.fault_test);
+  showBadges(feeds);
   for (const id of ["feeds", "story", "incidents"]) byId(id).hidden = false;
 
   for (const id of opened) byId(id)?.setAttribute("open", "");
   if (focused) byId(focused)?.focus({ preventScroll: true });
-  shown = { status, stale, problem };
+  shown = { status, stale, problem, expired };
 }
 
 /** Says that the results could not be loaded, when there are none to show at all. */
@@ -552,7 +605,8 @@ setInterval(() => {
   showClock(shown.status);
   const turnedStale = isStale(shown.status, Date.now()) !== shown.stale;
   // A laptop that wakes up has no network yet, so after a failed look the next one comes soon.
-  if (turnedStale || shown.problem) refresh();
+  const expired = expiredCount(shown.status) !== shown.expired;
+  if (turnedStale || expired || shown.problem) refresh();
 }, CLOCK_EVERY);
 
 const source = safeHttpsUrl(document.querySelector('meta[name="source-url"]').content);

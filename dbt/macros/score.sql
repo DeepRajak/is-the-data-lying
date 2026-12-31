@@ -25,3 +25,14 @@
 {% macro quoted_limit() -%}
     case when result = 'fail' then fail_above else coalesce(warn_above, fail_above) end
 {%- endmacro %}
+
+
+{#- The more serious of two results. Something we could not measure never hides something we could. -#}
+{% macro worst(first, second) -%}
+    case
+        when 'fail' in ({{ first }}, {{ second }}) then 'fail'
+        when 'warn' in ({{ first }}, {{ second }}) then 'warn'
+        when 'pass' in ({{ first }}, {{ second }}) then 'pass'
+        else 'not_measured'
+    end
+{%- endmacro %}

@@ -83,7 +83,7 @@ def test_every_file_the_page_loads_exists_beside_it(page):
     loaded = [
         attrs.get("src") or attrs.get("href")
         for tag, attrs in page.tags
-        if tag in ("script", "link", "img")
+        if tag in ("script", "link", "img") and attrs.get("rel") not in ("canonical", "alternate")
     ]
     assert {"app.js", "logic.js", "styles.css"} <= set(loaded)
     assert [name for name in loaded if not (SITE / name).is_file()] == []

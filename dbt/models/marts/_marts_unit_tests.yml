@@ -39,6 +39,13 @@ unit_tests:
     description: Any fail is broken, else any warning is suspicious, else healthy.
     model: fct_hour_status
     given:
+      - input: ref('fct_observations')
+        format: csv
+        rows: |
+          observation_id,feed_id,hour,fetch_status
+          healthy,usgs,2026-12-31 01:00:00,ok
+          suspicious,usgs,2026-12-31 02:00:00,ok
+          broken,usgs,2026-12-31 03:00:00,ok
       - input: ref('fct_check_results')
         format: csv
         rows: |
@@ -57,12 +64,62 @@ unit_tests:
         - {observation_id: healthy, status: healthy, checks_passed: 1, checks_not_measured: 1, failed_checks: [], main_problem: null}
         - {observation_id: broken, status: broken, checks_passed: 1, checks_not_measured: 0, failed_checks: [volume, categories], main_problem: far too low. no pushes}
 
+  - name: one_failed_connection_is_not_proof
+    description: >
+      An unreachable hour is broken only next to another one. An hour that was read and is wrong
+      needs no second one, and another feed's trouble confirms nothing.
+    model: fct_hour_status
+    given:
+      - input: ref('fct_observations')
+        format: csv
+        rows: |
+          observation_id,feed_id,hour,fetch_status
+          a1,wikimedia,2026-12-31 01:00:00,ok
+          a2,wikimedia,2026-12-31 02:00:00,unreachable
+          a3,wikimedia,2026-12-31 03:00:00,ok
+          a4,wikimedia,2026-12-31 04:00:00,unreachable
+          a5,wikimedia,2026-12-31 05:00:00,unreachable
+          b1,usgs,2026-12-31 01:00:00,invalid
+          b2,usgs,2026-12-31 02:00:00,ok
+          b3,usgs,2026-12-31 03:00:00,unreachable
+      - input: ref('fct_check_results')
+        format: csv
+        rows: |
+          observation_id,check_name,check_order,result,detail
+          a1,availability,1,pass,reached
+          a2,availability,1,fail,no answer
+          a3,availability,1,pass,reached
+          a4,availability,1,fail,no answer
+          a5,availability,1,fail,no answer
+          b1,availability,1,fail,nonsense
+          b2,availability,1,pass,reached
+          b3,availability,1,fail,no answer
+    expect:
+      format: csv
+      rows: |
+        observation_id,status,main_problem
+        a1,healthy,
+        a2,suspicious,"no answer. This is one hour only, so it may have been a hiccup"
+        a3,healthy,
+        a4,broken,no answer
+        a5,broken,no answer
+        b1,broken,nonsense
+        b2,healthy,
+        b3,suspicious,"no answer. This is one hour only, so it may have been a hiccup"
+
   - name: incident_starts_and_ends
     description: >
       It starts at the first broken hour and ends at the first later hour that is not broken. The
       feeds overlap in time, and one feed's better hours must not cut another feed's incident short.
     model: fct_incidents
+    overrides:
+      vars: {as_of: "2026-12-31T07:30:00Z"}
     given:
+      - input: ref('stg_contracts')
+        rows:
+          - {feed_id: ended, max_age_hours: 4}
+          - {feed_id: open, max_age_hours: 4}
+          - {feed_id: twice, max_age_hours: 4}
       - input: ref('checks')
       - input: ref('fct_hour_status')
         rows:
@@ -92,25 +149,47 @@ unit_tests:
         - {incident_id: "twice|2026-12-31T05:00:00Z", ended_at: null, started_before_history: false, hours_broken: 2, failed_checks: [schema]}
 
   - name: incident_across_a_gap_in_checking
-    description: Hours we did not check neither start nor end an incident, and are not counted as broken.
+    description: >
+      A short gap neither starts nor ends an incident. After a long one we have lost track: the
+      incident stops at the last hour we saw broken, and later trouble is a new incident.
     model: fct_incidents
+    overrides:
+      vars: {as_of: "2026-12-31T23:30:00Z"}
     given:
+      - input: ref('stg_contracts')
+        rows:
+          - {feed_id: usgs, max_age_hours: 4}
+          - {feed_id: gone, max_age_hours: 4}
       - input: ref('checks')
       - input: ref('fct_hour_status')
         rows:
           - {feed_id: usgs, hour: 2026-12-30 23:00:00, status: healthy, failed_checks: []}
           - {feed_id: usgs, hour: 2026-12-31 00:00:00, status: broken, failed_checks: [volume]}
-          # Nothing was checked from 01:00 to 08:00
-          - {feed_id: usgs, hour: 2026-12-31 09:00:00, status: broken, failed_checks: [volume]}
-          - {feed_id: usgs, hour: 2026-12-31 15:00:00, status: healthy, failed_checks: []}
+          # Four hours further is still close enough
+          - {feed_id: usgs, hour: 2026-12-31 04:00:00, status: broken, failed_checks: [volume]}
+          # Five hours is not
+          - {feed_id: usgs, hour: 2026-12-31 09:00:00, status: broken, failed_checks: [schema]}
+          - {feed_id: usgs, hour: 2026-12-31 10:00:00, status: broken, failed_checks: [schema]}
+          - {feed_id: usgs, hour: 2026-12-31 14:00:00, status: healthy, failed_checks: []}
+          # Nothing at all came after this
+          - {feed_id: gone, hour: 2026-12-31 01:00:00, status: broken, failed_checks: [volume]}
+          - {feed_id: gone, hour: 2026-12-31 02:00:00, status: broken, failed_checks: [volume]}
     expect:
       rows:
-        - {started_at: 2026-12-31 00:00:00, ended_at: 2026-12-31 15:00:00, hours_broken: 2}
+        - {feed_id: usgs, started_at: 2026-12-31 00:00:00, ended_at: 2026-12-31 05:00:00, end_is_known: false, hours_broken: 2, failed_checks: [volume]}
+        - {feed_id: usgs, started_at: 2026-12-31 09:00:00, ended_at: 2026-12-31 14:00:00, end_is_known: true, hours_broken: 2, failed_checks: [schema]}
+        - {feed_id: gone, started_at: 2026-12-31 01:00:00, ended_at: 2026-12-31 03:00:00, end_is_known: false, hours_broken: 2, failed_checks: [volume]}
 
   - name: single_broken_hour_is_not_an_incident
     description: One bad hour between better ones, or as the newest hour, is not enough.
     model: fct_incidents
+    overrides:
+      vars: {as_of: "2026-12-31T06:30:00Z"}
     given:
+      - input: ref('stg_contracts')
+        rows:
+          - {feed_id: usgs, max_age_hours: 4}
+          - {feed_id: wikimedia, max_age_hours: 4}
       - input: ref('checks')
       - input: ref('fct_hour_status')
         rows:
@@ -193,8 +272,9 @@ unit_tests:
       - input: ref('stg_baselines')
         format: csv
         rows: |
-          feed_id,baseline_count,baseline_note
-          broken,146000,Median of 12 hours
+          feed_id,valid_to,baseline_count,baseline_note
+          broken,2026-12-01 00:00:00,99000,An earlier one
+          broken,9999-12-31 00:00:00,146000,Median of 12 hours
       - {input: ref('fct_observations'), rows: []}
     expect:
       format: csv

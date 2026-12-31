@@ -9,11 +9,14 @@ import {
   archiveStory,
   axisTicks,
   buildStrip,
+  captureNote,
   checksSummary,
   columnPositions,
   countUnit,
+  currentFeeds,
   describeHour,
   describeSample,
+  faultTest,
   formatMoment,
   incidentPeriod,
   isStale,
@@ -39,7 +42,8 @@ const schema = JSON.parse(await read("schemas/status.schema.json"));
 const HOUR = 3_600_000;
 const NOON = Date.parse("2026-12-31T12:00:00Z");
 const hoursBefore = (hours) => new Date(NOON - hours * HOUR).toISOString().replace(".000", "");
-const feedsWith = (...statuses) => statuses.map((status, index) => ({ id: `f${index}`, status }));
+const feedsWith = (...statuses) =>
+  statuses.map((status, index) => ({ id: `f${index}`, name: "ABCDEF"[index], status }));
 
 /** The sample with one value changed, as text, the way it would arrive from the server. */
 function changed(change) {
@@ -127,41 +131,29 @@ test("only plain https links survive", () => {
 });
 
 describe("the answer", () => {
+  // The feeds are called A, B, C and so on.
   const cases = [
-    [
-      ["healthy", "broken", "healthy"],
-      "Right now, 1 of 3 feeds is broken.",
-      "The other 2 look healthy.",
-    ],
-    [
-      ["broken", "healthy", "broken"],
-      "Right now, 2 of 3 feeds are broken.",
-      "The other one looks healthy.",
-    ],
+    [["healthy", "broken", "healthy"], "Right now, B is broken.", "A and C look healthy."],
+    [["broken", "healthy", "broken"], "Right now, A and C are broken.", "B looks healthy."],
     [["broken", "broken", "broken"], "Right now, all 3 feeds are broken.", ""],
     [
-      ["healthy", "unknown", "broken"],
-      "Right now, 1 of 3 feeds is broken.",
-      "Of the others, 1 has no recent check and 1 looks healthy.",
-    ],
-    [
       ["healthy", "suspicious", "unknown", "broken"],
-      "Right now, 1 of 4 feeds is broken.",
-      "Of the others, 1 looks suspicious, 1 has no recent check and 1 looks healthy.",
-    ],
-    [
-      ["healthy", "suspicious", "healthy"],
-      "Right now, 1 of 3 feeds looks suspicious.",
-      "The other 2 look healthy.",
+      "Right now, D is broken.",
+      "B looks suspicious. C has no recent check. A looks healthy.",
     ],
     [
       ["healthy", "unknown", "unknown"],
-      "Right now, 2 of 3 feeds have no recent check.",
-      "The other one looks healthy.",
+      "Right now, B and C have no recent check.",
+      "A looks healthy.",
+    ],
+    [
+      ["broken", "broken", "broken", "broken", "healthy"],
+      "Right now, 4 of 5 feeds are broken.",
+      "E looks healthy.",
     ],
     [["healthy", "healthy", "healthy"], "Right now, all 3 feeds look healthy.", ""],
     [["healthy", "healthy"], "Right now, both feeds look healthy.", ""],
-    [["broken"], "Right now, the only feed we check is broken.", ""],
+    [["broken"], "Right now, A is broken.", ""],
     [["unknown", "unknown"], "Right now, we don’t know.", "No feed has a recent check."],
   ];
   for (const [statuses, headline, rest] of cases) {
@@ -175,10 +167,20 @@ describe("the answer", () => {
     const { worst, headline, rest } = answer(feedsWith("broken", "healthy", "healthy"), true);
     assert.equal(worst, "unknown");
     assert.equal(headline, "Right now, we don’t know.");
-    assert.equal(
-      rest,
-      "When the monitor last ran, 1 of 3 feeds was broken. The other 2 looked healthy.",
-    );
+    assert.equal(rest, "When the monitor last ran, A was broken. B and C looked healthy.");
+  });
+
+  test("a result that has become too old no longer counts, even if the monitor just ran", () => {
+    const feeds = [
+      { id: "old", status: "healthy", last_hour: hoursBefore(6), valid_until: hoursBefore(1) },
+      { id: "new", status: "broken", last_hour: hoursBefore(1), valid_until: hoursBefore(0) },
+      { id: "never", status: "unknown", last_hour: null, valid_until: null, summary: "Never" },
+    ];
+    const now = currentFeeds(feeds, NOON);
+    assert.deepEqual(now.map(({ status }) => status), ["unknown", "broken", "unknown"]);
+    assert.match(now[0].summary, /^The newest result is about 31 Dec 2026, 06:00 UTC/);
+    assert.equal(now[2], feeds[2]);
+    assert.equal(currentFeeds(feeds, NOON + 1000)[1].status, "unknown");
   });
 });
 
@@ -299,7 +301,15 @@ describe("the hourly strip", () => {
   test("hours nobody checked stay visible as gaps", () => {
     assert.deepEqual(cells.map((cell) => cell.status), ["healthy", "broken", null, "broken", null]);
     assert.equal(cells.at(-1).time, NOON);
-    assert.equal(stripSummary(cells), "Last 5 hours: 2 broken, 1 healthy, 2 with no result.");
+    assert.equal(stripSummary(cells), "Last 5 hours: 2 broken, 1 healthy, 1 with no result, 1 not out yet.");
+  });
+
+  test("hours before the first check are not blamed on anyone, but a long silence is", () => {
+    const quiet = buildStrip([entry(6, "healthy", 1), entry(4, "healthy", 1)], NOON, 10);
+    assert.equal(
+      stripSummary(quiet),
+      "Last 10 hours: 2 healthy, 5 with no result, 3 from before our first check.",
+    );
   });
 
   test("a strip without results says so", () => {
@@ -329,9 +339,10 @@ describe("the hourly strip", () => {
 });
 
 describe("incidents", () => {
-  const incident = (started_at, ended_at, started_before_history = false) => ({
+  const incident = (started_at, ended_at, started_before_history = false, end_is_known = true) => ({
     started_at,
     ended_at,
+    end_is_known,
     started_before_history,
   });
 
@@ -353,6 +364,10 @@ describe("incidents", () => {
       [
         incident(start, "2026-12-29T07:00:00Z"),
         "28 Dec 2026, 03:00 UTC to 29 Dec 2026, 07:00 UTC",
+      ],
+      [
+        incident(start, "2026-12-28T07:00:00Z", false, false),
+        "28 Dec 2026, 03:00 UTC to at least 28 Dec 2026, 07:00 UTC, when we lost track of it",
       ],
       [
         incident(start, "2026-12-28T07:00:00Z", true),
@@ -436,5 +451,24 @@ describe("the weekly samples", () => {
       "30 Dec 2026, 15:00 UTC: 2,637 events, 1 of them a push",
     );
     assert.match(describeSample(sample(52, 1, 0)), /: 1 event, 0 of them pushes$/);
+  });
+});
+
+describe("the evidence", () => {
+  test("the comparison with GitHub's own events is in whole words and exact counts", () => {
+    const capture = { watched_from: "2026-12-31T13:50:00Z", published: 1600, archived: 40 };
+    assert.match(captureNote(capture), /noted 1,600 recent events\. .* have 3% of them \(40\)\.$/);
+    assert.match(captureNote({ ...capture, archived: 0 }), /have none of them \(0\)\.$/);
+    assert.equal(captureNote(null), "");
+  });
+
+  test("the fault test shows its misses and its false alarms", () => {
+    const healthy = { tried: 200, broken: 0, suspicious: 0, healthy: 200 };
+    const fault = { label: "Half is lost", tried: 36, broken: 0, suspicious: 28, healthy: 8 };
+    const { summary, rows } = faultTest({ healthy, faults: [fault] });
+    assert.equal(summary, "It raised no false alarm in 200 healthy samples.");
+    assert.deepEqual(rows[0].cells, ["–", "78%", "22%"]);
+    const nervous = { ...healthy, suspicious: 1, healthy: 199 };
+    assert.match(faultTest({ healthy: nervous, faults: [] }).summary, /raised 1 false alarm in/);
   });
 });

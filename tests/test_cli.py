@@ -77,7 +77,21 @@ def test_storing_nothing_at_all_is_a_failure(internet, monkeypatch, capsys):
     assert cli.main(["collect", "--feed", "usgs"]) == 1
     output = capsys.readouterr()
     assert "NOT STORED: access denied" in output.out
-    assert output.err.startswith("Error: Nothing could be stored")
+    assert "48 results could not be stored" in output.err
+
+
+def test_a_crash_in_our_own_code_is_a_failure_and_not_a_quiet_gap(monkeypatch, capsys):
+    monkeypatch.setattr(
+        cli, "collect", lambda *_, **__: Counter({"stored": 40, "check crashed": 2})
+    )
+    assert cli.main(["collect", "--feed", "usgs"]) == 1
+    assert "2 checks crashed. That is a bug" in capsys.readouterr().err
+
+
+def test_if_nothing_can_be_reached_our_own_connection_is_the_suspect(internet, baselines, capsys):
+    baselines("gharchive", "usgs")
+    assert cli.main(["collect", "--hours", "1"]) == 1
+    assert "our own connection is the suspect" in capsys.readouterr().err
 
 
 def test_a_second_run_in_the_same_hour_has_nothing_to_do_and_succeeds(monkeypatch):
@@ -108,7 +122,7 @@ def test_a_feed_without_a_baseline_is_not_checked(internet, baselines, capsys):
 def test_wikimedia_is_never_called_without_contact_details(
     internet, baselines, monkeypatch, capsys
 ):
-    baselines("gharchive", "wikimedia", "usgs")
+    baselines("wikimedia", "usgs")
     assert cli.main(["collect", "--hours", "1"]) == 0
     assert "stream.wikimedia.org" not in internet
     assert "wikimedia  NOT CHECKED" in capsys.readouterr().out
@@ -122,7 +136,7 @@ def test_wikimedia_is_never_called_without_contact_details(
 
 
 @pytest.mark.parametrize(
-    "arguments", [[], ["collect", "--hours", "0"], ["collect", "--feed", "x"], ["pull", "--days=x"]]
+    "arguments", [[], ["collect", "--hours", "0"], ["collect", "--feed", "x"], ["pull", "--days=3"]]
 )
 def test_wrong_arguments_are_refused(arguments):
     with pytest.raises(SystemExit) as caught:
@@ -184,7 +198,7 @@ def test_a_missing_dbt_is_an_error_that_says_what_to_do(monkeypatch, tmp_path):
 @pytest.fixture
 def steps(monkeypatch) -> SimpleNamespace:
     """Replace all five steps. Each notes that it ran, and fails if told to."""
-    log = SimpleNamespace(ran=[], as_of=[], published=None, failing=None)
+    log = SimpleNamespace(ran=[], as_of=[], published=None, failing=None, left_out=[], feeds=[])
 
     def note(name: str) -> None:
         log.ran.append(name)
@@ -195,6 +209,10 @@ def steps(monkeypatch) -> SimpleNamespace:
         note("collect")
         return Counter({"stored": 1})
 
+    def pull(*_, **__):
+        note("pull")
+        return SimpleNamespace(count=1, problems=log.left_out)
+
     def run_dbt(build_dir, as_of):
         note("transform")
         log.as_of.append(as_of)
@@ -202,13 +220,15 @@ def steps(monkeypatch) -> SimpleNamespace:
     def export_status(db_path: Path, status_path: Path, as_of: datetime, history_path=None):
         note("export")
         log.as_of.append(as_of)
+        status_path.parent.mkdir(exist_ok=True)
+        status_path.write_text(json.dumps({"feeds": log.feeds}), encoding="utf-8")
 
     def publish_site(status_path, site_dir, out_dir, site_bucket, distribution_id):
         note("publish")
         log.published = (status_path, out_dir, site_bucket, distribution_id)
 
     monkeypatch.setattr(cli, "collect", collect)
-    monkeypatch.setattr(cli, "pull", lambda *_, **__: note("pull"))
+    monkeypatch.setattr(cli, "pull", pull)
     monkeypatch.setattr(cli, "run_dbt", run_dbt)
     # These two modules are only imported when needed, so stand-ins can take their place.
     export, publish = "data_monitor.export", "data_monitor.publish"
@@ -238,3 +258,19 @@ def test_run_stops_at_the_first_failure_so_nothing_bad_is_published(
     assert cli.main(["run"]) == 1
     assert steps.ran == ALL_STEPS[:position]
     assert capsys.readouterr().err == f"Error: {failing} went wrong\n"
+
+
+def test_run_publishes_first_and_then_complains_about_its_own_problems(steps, capsys):
+    """The page is still true, but somebody has to hear that the monitor is partly blind."""
+    steps.left_out = ["raw/a.json was left out, because it cannot be used: nonsense"]
+    steps.feeds = [
+        {"name": "A", "status": "broken", "summary": "Half of it is gone"},
+        {"name": "B", "status": "unknown", "summary": "The last hour we checked ended 9 hours ago"},
+    ]
+    assert cli.main(["run"]) == 1
+    assert steps.ran == ALL_STEPS
+    assert capsys.readouterr().err == (
+        "Error: This run needs attention.\n"
+        "- raw/a.json was left out, because it cannot be used: nonsense\n"
+        "- B is unknown: The last hour we checked ended 9 hours ago.\n"
+    )

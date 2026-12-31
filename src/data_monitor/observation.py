@@ -166,6 +166,7 @@ def new_observation(
         "category_counts": [],
         "source_published_at": None,
         "delay_seconds": None,
+        "newest_record_at": None,
     }
     return observation | measured
 

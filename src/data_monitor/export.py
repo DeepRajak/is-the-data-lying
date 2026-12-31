@@ -9,7 +9,13 @@ from pathlib import Path
 import duckdb
 from jsonschema import Draft202012Validator
 
-from data_monitor.config import HISTORY_PATH, ROOT, MonitorError
+from data_monitor.config import (
+    CAPTURE_PATH,
+    FAULT_TEST_PATH,
+    HISTORY_PATH,
+    ROOT,
+    MonitorError,
+)
 from data_monitor.observation import format_time
 
 STATUS_SCHEMA_PATH = ROOT / "schemas" / "status.schema.json"
@@ -25,7 +31,12 @@ STATUSES = ["healthy", "suspicious", "broken", "unknown"]
 
 
 def export_status(
-    db_path: Path, status_path: Path, as_of: datetime, history_path: Path = HISTORY_PATH
+    db_path: Path,
+    status_path: Path,
+    as_of: datetime,
+    history_path: Path = HISTORY_PATH,
+    capture_path: Path = CAPTURE_PATH,
+    fault_test_path: Path = FAULT_TEST_PATH,
 ) -> dict:
     """Write status.json and return its content. If it is not valid, raise and write nothing."""
     if not db_path.exists():
@@ -45,6 +56,8 @@ def export_status(
         "feeds": feeds,
         "incidents": incidents,
         "archive_history": read_archive_history(history_path),
+        "archive_capture": read_capture(capture_path),
+        "fault_test": read_fault_test(fault_test_path),
     }
 
     schema = json.loads(STATUS_SCHEMA_PATH.read_text(encoding="utf-8"))
@@ -70,7 +83,8 @@ def read_feeds(db: duckdb.DuckDBPyConnection, as_of: datetime) -> list[dict]:
         db,
         """
         select feed_id as id, feed_name as name, description, homepage, unit, status, summary,
-            last_hour, last_checked_at, record_count, baseline_count, baseline_note, volume_ratio
+            last_hour, last_checked_at, valid_until,
+            record_count, baseline_count, baseline_note, volume_ratio
         from dim_feed_status
         order by feed_order
         """,
@@ -116,7 +130,8 @@ def read_incidents(db: duckdb.DuckDBPyConnection) -> list[dict]:
         db,
         """
         select incidents.feed_id, feeds.feed_name, incidents.started_at, incidents.ended_at,
-            incidents.started_before_history, incidents.hours_broken, incidents.failed_checks
+            incidents.end_is_known, incidents.started_before_history,
+            incidents.hours_broken, incidents.failed_checks
         from fct_incidents as incidents
         join dim_feed_status as feeds using (feed_id)
         order by incidents.started_at desc, feeds.feed_order
@@ -132,6 +147,30 @@ def read_archive_history(path: Path) -> list[dict]:
         return []
     samples = json.loads(path.read_text(encoding="utf-8"))["samples"]
     return sorted(samples, key=lambda sample: sample["hour"])
+
+
+def read_capture(path: Path) -> dict | None:
+    """How many of GitHub's own events reached the archive. None if that was never measured."""
+    if not path.exists():
+        return None
+    capture = json.loads(path.read_text(encoding="utf-8"))
+    return {key: capture[key] for key in ("watched_from", "published", "archived")}
+
+
+def read_fault_test(path: Path) -> dict | None:
+    """What the monitor noticed when healthy data was broken on purpose, over all feeds together."""
+    if not path.exists():
+        return None
+
+    def total(feeds: list[dict]) -> dict:
+        names = ("tried", "broken", "suspicious", "healthy")
+        return {name: sum(feed[name] for feed in feeds) for name in names}
+
+    test = json.loads(path.read_text(encoding="utf-8"))
+    return {
+        "healthy": total(test["healthy"]),
+        "faults": [{"label": fault["label"], **total(fault["feeds"])} for fault in test["faults"]],
+    }
 
 
 def query(db: duckdb.DuckDBPyConnection, sql: str, parameters: list | None = None) -> list[dict]:

@@ -17,8 +17,13 @@ OBSERVATION_SCHEMA_PATH = ROOT / "schemas" / "observation.schema.json"
 REFERENCE_DIR = ROOT / "reference"
 BASELINES_PATH = REFERENCE_DIR / "baselines.json"
 HISTORY_PATH = REFERENCE_DIR / "gharchive_history.json"
+CAPTURE_PATH = REFERENCE_DIR / "gharchive_capture.json"
+FAULT_TEST_PATH = REFERENCE_DIR / "fault_test.json"
 SITE_DIR = ROOT / "site"
 BUILD_DIR = ROOT / "build"
+
+# Where the page is. Links inside its news feed and its preview picture need the full address.
+PAGE_URL = "https://deeprajak.github.io/is-the-data-lying/"
 
 
 class MonitorError(Exception):

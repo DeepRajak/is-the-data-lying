@@ -22,3 +22,15 @@
 {% macro run_time() -%}
     {{ parse_utc("'" ~ var("as_of") ~ "'") }}
 {%- endmacro %}
+
+
+{#- A period without an end runs until this moment. -#}
+{% macro end_of_time() -%}
+    timestamp '9999-12-31'
+{%- endmacro %}
+
+
+{#- A period starts where the one before it ended. The first one covers everything until then. -#}
+{% macro valid_from() -%}
+    lag(valid_to, 1, timestamp '1970-01-01') over (partition by feed_id order by valid_to)
+{%- endmacro %}

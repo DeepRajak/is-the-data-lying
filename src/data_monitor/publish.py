@@ -12,6 +12,7 @@ from jsonschema import Draft202012Validator
 from jsonschema.exceptions import best_match
 
 from data_monitor.config import BUILD_DIR, ROOT, MonitorError
+from data_monitor.subscribe import FEED_FILE, live_files
 
 STATUS_SCHEMA_PATH = ROOT / "schemas" / "status.schema.json"
 STATUS_FILE = "data/status.json"
@@ -30,6 +31,7 @@ CONTENT_TYPES = {
     ".png": "image/png",
     ".webp": "image/webp",
     ".woff2": "font/woff2",
+    ".xml": "application/atom+xml; charset=utf-8",
 }
 
 # How many seconds browsers and CloudFront may keep a copy before they ask again.
@@ -54,6 +56,7 @@ def publish_site(
     """
     files = read_page(site_dir)
     files[STATUS_FILE] = read_status(status_path)  # replaces any sample kept with the page
+    files |= live_files(json.loads(files[STATUS_FILE]))
 
     clear(out_dir)
     for name, content in files.items():
@@ -124,7 +127,7 @@ def upload(files: dict[str, bytes], bucket: str) -> None:
     """Upload every file. Files that have left the page are not deleted from the bucket."""
     s3 = boto3.client("s3")
     for name in sorted(files, key=upload_order):
-        max_age = DATA_MAX_AGE if name == STATUS_FILE else PAGE_MAX_AGE
+        max_age = DATA_MAX_AGE if is_live(name) else PAGE_MAX_AGE
         s3.put_object(
             Bucket=bucket,
             Key=name,
@@ -135,12 +138,17 @@ def upload(files: dict[str, bytes], bucket: str) -> None:
     print(f"Uploaded {len(files)} files to s3://{bucket}")
 
 
+def is_live(name: str) -> bool:
+    """Whether a file changes with the results, every hour."""
+    return name in (STATUS_FILE, FEED_FILE) or name.startswith("badges/")
+
+
 def upload_order(name: str) -> tuple[bool, bool, str]:
     """Scripts and styles, then the page that uses them, then the data.
 
     If an upload stops halfway, nothing online refers to a file that is not there yet.
     """
-    return name == STATUS_FILE, name.endswith(".html"), name
+    return is_live(name), name.endswith(".html"), name
 
 
 def refresh_data(distribution_id: str) -> None:

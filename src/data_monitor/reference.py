@@ -18,7 +18,7 @@ import httpx
 from data_monitor.config import BASELINES_PATH, HISTORY_PATH, MonitorError
 from data_monitor.feeds import gharchive, usgs, wikimedia
 from data_monitor.http import FeedError
-from data_monitor.observation import format_time, utc_now
+from data_monitor.observation import floor_hour, format_time, utc_now
 from data_monitor.storage import LocalStorage
 
 SAMPLES_AT_ONCE = 4
@@ -132,6 +132,8 @@ def measure_baselines(
             "note": plan.note + left_out_note(len(plan.hours) - len(samples), len(plan.hours)),
             "sampled_at": format_time(clock()),
             "samples": samples,
+            # Past hours stay judged by the amount that was usual at the time.
+            "earlier": earlier_baselines(baselines.get(feed_id), clock()),
         }
         in_contract_order = [baselines[known] for known in contracts if known in baselines]
         write_json(path, {"version": 1, "feeds": in_contract_order})
@@ -139,6 +141,18 @@ def measure_baselines(
         problems.append(f"There is still no baseline for {', '.join(without)}.")
     if problems:
         raise MonitorError(" ".join(problems))
+
+
+def earlier_baselines(replaced: dict | None, now: datetime) -> list[dict]:
+    """The baselines that held before the new one, oldest first, each with when it ended."""
+    if replaced is None:
+        return []
+    ended = {
+        "until": format_time(floor_hour(now)),
+        "baseline_count": replaced["baseline_count"],
+        "note": replaced["note"],
+    }
+    return [*replaced.get("earlier", []), ended]
 
 
 def measure_gharchive_history(

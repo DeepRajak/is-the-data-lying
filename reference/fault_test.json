@@ -1,0 +1,473 @@
+{
+  "version": 1,
+  "healthy": [
+    {
+      "feed_id": "gharchive",
+      "tried": 31,
+      "broken": 0,
+      "suspicious": 0,
+      "healthy": 31
+    },
+    {
+      "feed_id": "wikimedia",
+      "tried": 84,
+      "broken": 0,
+      "suspicious": 0,
+      "healthy": 84
+    },
+    {
+      "feed_id": "usgs",
+      "tried": 120,
+      "broken": 0,
+      "suspicious": 0,
+      "healthy": 120
+    }
+  ],
+  "faults": [
+    {
+      "name": "lose-95",
+      "label": "95% of the records are lost",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "lose-80",
+      "label": "80% of the records are lost",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "lose-50",
+      "label": "Half of the records are lost",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 8,
+          "healthy": 4
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 8,
+          "healthy": 4
+        }
+      ]
+    },
+    {
+      "name": "lose-30",
+      "label": "30% of the records are lost",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 2,
+          "healthy": 10
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 1,
+          "healthy": 11
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        }
+      ]
+    },
+    {
+      "name": "lose-10",
+      "label": "10% of the records are lost",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        }
+      ]
+    },
+    {
+      "name": "main-kind",
+      "label": "The main kind of record vanishes",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "rename",
+      "label": "A required field gets another name",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "blank",
+      "label": "A required field is empty in 2% of the records",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "new-field",
+      "label": "An unknown field appears",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        }
+      ]
+    },
+    {
+      "name": "repeat",
+      "label": "2% of the records arrive twice",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "wrong",
+      "label": "Every record is there, but with nonsense in it",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 0,
+          "healthy": 12
+        }
+      ]
+    },
+    {
+      "name": "late",
+      "label": "The data is 3 hours late",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "frozen",
+      "label": "The file is new, but nothing in it is",
+      "feeds": [
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "cut",
+      "label": "The download stops halfway",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "html",
+      "label": "An error page arrives instead of data",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "down",
+      "label": "The server is down for two hours",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 12,
+          "suspicious": 0,
+          "healthy": 0
+        }
+      ]
+    },
+    {
+      "name": "hiccup",
+      "label": "The server is down for one check only",
+      "feeds": [
+        {
+          "feed_id": "gharchive",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        },
+        {
+          "feed_id": "wikimedia",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        },
+        {
+          "feed_id": "usgs",
+          "tried": 12,
+          "broken": 0,
+          "suspicious": 12,
+          "healthy": 0
+        }
+      ]
+    }
+  ]
+}

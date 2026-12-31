@@ -17,6 +17,8 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from data_monitor.subscribe import live_files
+
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "site"
 SAMPLE = ROOT / "tests" / "fixtures" / "status.sample.json"
@@ -82,7 +84,8 @@ def never_checked(status: dict) -> dict:
 
 
 def empty(status: dict) -> dict:
-    return status | {"incidents": [], "archive_history": []}
+    nothing = {"archive_history": [], "archive_capture": None, "fault_test": None}
+    return status | {"incidents": []} | nothing
 
 
 def awkward(status: dict) -> dict:
@@ -128,6 +131,10 @@ def assemble(state: str) -> None:
     if change:
         text = json.dumps(change(fresh_sample()))
         (data / "status.json").write_text(text, encoding="utf-8")
+        if state != "damaged":
+            for name, content in live_files(json.loads(text)).items():
+                (folder / name).parent.mkdir(exist_ok=True)
+                (folder / name).write_bytes(content)
 
 
 class PreviewHandler(SimpleHTTPRequestHandler):

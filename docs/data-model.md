@@ -4,11 +4,13 @@ How a raw measurement becomes a line on the public page. The descriptions of sin
 
 ```mermaid
 flowchart LR
-    raw[("raw JSON files")] --> stg_o[stg_observations] --> fct_o[fct_observations]
+    raw[("observations, one per line")] --> stg_o[stg_observations] --> fct_o[fct_observations]
     yml["contracts.json"] --> stg_c[stg_contracts]
+    yml --> stg_l[stg_limits]
     base["baselines.json"] --> stg_b[stg_baselines]
     fct_o --> inputs[int_check_inputs]
     stg_c --> inputs
+    stg_l --> inputs
     stg_b --> inputs
     fct_o --> avail[int_check_availability]
     inputs --> six["the 6 other checks"]
@@ -28,6 +30,10 @@ This is the main path. Small lookups, such as the list of checks in [checks.csv]
 | Staging | views | Read the three inputs, and give every column a name and a type |
 | Intermediate | views | Score the seven checks, one model each |
 | Marts | tables | The results that the page is built from |
+
+## Limits and usual amounts have periods
+
+`stg_limits` and `stg_baselines` hold one row per feed **and period**, with `valid_from` and `valid_to`. `int_check_inputs` joins each hour to the row of its own time. This is a type 2 slowly changing dimension: changing a limit adds a period and leaves every older verdict alone.
 
 ## The result tables
 

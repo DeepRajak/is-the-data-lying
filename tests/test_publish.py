@@ -26,6 +26,7 @@ def valid_status() -> dict:
         "summary": "Nothing is wrong.",
         "last_hour": "2026-12-31T06:00:00Z",
         "last_checked_at": "2026-12-31T06:17:00Z",
+        "valid_until": "2026-12-31T11:00:00Z",
         "record_count": 250,
         "baseline_count": 260.5,
         "baseline_note": "Median of the samples.",
@@ -42,6 +43,8 @@ def valid_status() -> dict:
         "feeds": [feed],
         "incidents": [],
         "archive_history": [],
+        "archive_capture": None,
+        "fault_test": None,
     }
 
 
@@ -127,7 +130,11 @@ def test_without_a_bucket_it_only_assembles_a_fresh_copy(project, monkeypatch):
 
     project.publish(distribution="E123")
 
-    assert contents(project.out) == {
+    made = contents(project.out)
+    assert {"feed.xml", "badges/usgs.svg"} <= made.keys()  # test_subscribe.py looks inside
+    assert {
+        name: made[name] for name in made if name.endswith((".html", ".js", ".css", ".json"))
+    } == {
         "index.html": b"<title>Page</title>",
         "app.js": b"// script",
         "styles.css": b"/* style */",
@@ -205,6 +212,8 @@ def test_every_file_gets_its_type_and_lifetime(project, aws):
         "app.js": ("text/javascript; charset=utf-8", "public, max-age=300"),
         "styles.css": ("text/css; charset=utf-8", "public, max-age=300"),
         "data/status.json": ("application/json; charset=utf-8", "public, max-age=60"),
+        "feed.xml": ("application/atom+xml; charset=utf-8", "public, max-age=60"),
+        "badges/usgs.svg": ("image/svg+xml; charset=utf-8", "public, max-age=60"),
     }
     assert json.loads(files["data/status.json"]["Body"].read().decode("utf-8")) == valid_status()
 
@@ -216,7 +225,9 @@ def test_the_data_goes_last_and_only_the_data_is_refreshed(project, monkeypatch)
         "app.js",
         "styles.css",
         "index.html",
+        "badges/usgs.svg",
         "data/status.json",
+        "feed.xml",
         "refresh /data/status.json",
     ]
 

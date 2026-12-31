@@ -16,6 +16,9 @@ from botocore.exceptions import BotoCoreError, ClientError
 from data_monitor.config import MonitorError
 from data_monitor.observation import parse_time
 
+MONTHS = "raw/months"
+SUFFIXES = (".json", ".json.gz")
+
 
 class StorageError(MonitorError):
     """The store could not be reached or refused the request."""
@@ -31,7 +34,7 @@ class Storage(Protocol):
         """Create or replace the file."""
 
     def list_keys(self, folder: str) -> list[str]:
-        """Every .json key under a folder, in order."""
+        """Every .json and .json.gz key under a folder, in order."""
 
 
 class LocalStorage:
@@ -63,9 +66,9 @@ class LocalStorage:
             temporary.unlink(missing_ok=True)
 
     def list_keys(self, folder: str) -> list[str]:
-        """Every .json file below the folder, sorted by key."""
-        found = (self.root / folder).rglob("*.json")
-        return sorted(path.relative_to(self.root).as_posix() for path in found)
+        """Every .json and .json.gz file below the folder, sorted by key."""
+        found = [path.relative_to(self.root) for path in (self.root / folder).rglob("*.json*")]
+        return sorted(path.as_posix() for path in found if path.name.endswith(SUFFIXES))
 
 
 class S3Storage:
@@ -107,11 +110,11 @@ class S3Storage:
                 Bucket=self.bucket,
                 Key=self.prefix + key,
                 Body=data,
-                ContentType="application/json",
+                ContentType="application/gzip" if key.endswith(".gz") else "application/json",
             )
 
     def list_keys(self, folder: str) -> list[str]:
-        """Every .json object below the folder, sorted by key."""
+        """Every .json and .json.gz object below the folder, sorted by key."""
         prefix = f"{self.prefix}{folder.rstrip('/')}/"
         with self._explain_errors(f"list {folder}"):
             # S3 returns at most 1,000 keys at a time, so follow every page.
@@ -119,7 +122,7 @@ class S3Storage:
                 Bucket=self.bucket, Prefix=prefix
             )
             keys = [item["Key"] for page in pages for item in page.get("Contents", [])]
-        return sorted(key.removeprefix(self.prefix) for key in keys if key.endswith(".json"))
+        return sorted(key.removeprefix(self.prefix) for key in keys if key.endswith(SUFFIXES))
 
     @contextmanager
     def _explain_errors(self, action: str) -> Iterator[None]:
@@ -145,6 +148,11 @@ def open_storage(address: str) -> Storage:
 def observation_key(feed_id: str, hour: datetime) -> str:
     """One file per feed per hour, so checking an hour again replaces it instead of adding to it."""
     return f"raw/feed={feed_id}/date={hour:%Y-%m-%d}/hour={hour:%H}.json"
+
+
+def month_key(month: str) -> str:
+    """The file that repeats all finished days of a month, such as 2026-12."""
+    return f"{MONTHS}/{month}.json.gz"
 
 
 def stored_observation(storage: Storage, key: str) -> dict:

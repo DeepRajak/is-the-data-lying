@@ -11,6 +11,9 @@ the checker itself. The hour then stays empty, and in time the page says "unknow
 
 The newest hour goes first. As soon as a feed cannot be reached, its remaining hours are left to the
 next run instead of knocking on a closed door again and again.
+
+GitHub sometimes starts the hourly run late or not at all. So every run looks back two days and
+fills in the hours that are missing.
 """
 
 import traceback
@@ -29,7 +32,9 @@ from data_monitor.http import FeedError
 from data_monitor.observation import new_observation, utc_now, validate_observation
 from data_monitor.storage import Storage, observation_key, save_observation, stored_observation
 
-DEFAULT_HOURS = 6
+DEFAULT_HOURS = 48
+# After a long outage there is a lot to catch up on. The rest waits for the next run.
+MAX_TIME_PER_FEED = timedelta(minutes=8)
 
 type Task = tuple[datetime, str]  # the hour to check, and its mode
 
@@ -41,6 +46,8 @@ REFUSED = "refused"
 CRASHED = "check crashed"
 SKIPPED = "skipped"
 NOT_STORED = "not stored"
+
+UNREACHED = "feeds not reached"  # counts whole feeds, not hours
 
 
 class Result(NamedTuple):
@@ -58,10 +65,9 @@ def collect(
     *,
     feed_ids: Iterable[str] = tuple(FEEDS),
     hours: int = DEFAULT_HOURS,
-    backfill: bool = False,
     clock: Callable[[], datetime] = utc_now,
 ) -> Counter[str]:
-    """Check every feed. Returns how many feed hours ended in each outcome."""
+    """Check every feed. Returns how many feed hours ended in each outcome, and UNREACHED feeds."""
     outcomes: Counter[str] = Counter()
 
     def record(result: Result) -> None:
@@ -70,12 +76,16 @@ def collect(
             print(result.line)
 
     started_at = clock()
+    unreached = 0
     for feed_id in feed_ids:  # one feed after another, to stay gentle on every service
         handle = stop_after_trouble(
-            partial(check_and_store, storage, client, contracts[feed_id], clock)
+            partial(check_and_store, storage, client, contracts[feed_id], clock),
+            clock,
         )
-        newest, *older = hours_to_check(feed_id, started_at, hours, backfill)
-        record(handle(newest))
+        newest, *older = hours_to_check(feed_id, started_at, hours)
+        first = handle(newest)
+        record(first)
+        unreached += first.stop and first.outcome == STORED
         skipped = 0
         with ThreadPoolExecutor(FEEDS[feed_id].AT_ONCE) as pool:
             # Recording here, not in the threads, keeps the lines whole and in order.
@@ -85,15 +95,20 @@ def collect(
         if skipped:
             print(f"{feed_id:<10} left alone until the next run, with {skipped} more to check")
     print("Summary: " + (", ".join(f"{n} {outcome}" for outcome, n in outcomes.items()) or "none"))
+    if unreached:
+        outcomes[UNREACHED] = unreached
     return outcomes
 
 
-def stop_after_trouble(handle: Callable[[Task], Result]) -> Callable[[Task], Result]:
-    """Wrap `handle` so that it does nothing more once a result says to stop."""
+def stop_after_trouble(
+    handle: Callable[[Task], Result], clock: Callable[[], datetime]
+) -> Callable[[Task], Result]:
+    """Wrap `handle` so that it does nothing more once a result says to stop, or time is up."""
     stopped = Event()  # shared by the threads that check one feed
+    until = clock() + MAX_TIME_PER_FEED
 
     def guarded(task: Task) -> Result:
-        if stopped.is_set():
+        if stopped.is_set() or clock() > until:
             return Result(SKIPPED)
         result = handle(task)
         if result.stop:
@@ -103,12 +118,9 @@ def stop_after_trouble(handle: Callable[[Task], Result]) -> Callable[[Task], Res
     return guarded
 
 
-def hours_to_check(feed_id: str, now: datetime, hours: int, backfill: bool) -> list[Task]:
+def hours_to_check(feed_id: str, now: datetime, hours: int) -> list[Task]:
     """The hours to look at, newest first, each with its mode."""
-    feed = FEEDS[feed_id]
-    if not (feed.CATCHES_UP or backfill):
-        hours = 1
-    newest = feed.newest_hour(now)
+    newest = FEEDS[feed_id].newest_hour(now)
     return [
         (newest - timedelta(hours=age), "live" if age == 0 else "backfill") for age in range(hours)
     ]
