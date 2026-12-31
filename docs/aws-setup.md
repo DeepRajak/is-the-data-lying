@@ -274,8 +274,8 @@ the page's address only shows an "AccessDenied" message. After that it runs ever
    aws s3 ls s3://YOUR-DATA-BUCKET/raw/ --recursive --summarize
    ```
 
-5. The README is up to date. Replace its **Status** line with the address of your page, then commit
-   and push.
+5. The README is up to date. Replace the address after **See it live** with that of your page, then
+   commit and push.
 
 Look again a few hours later to see that runs also start on their own.
 

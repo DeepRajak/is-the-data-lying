@@ -8,14 +8,14 @@
 
 This project watches well-known open data feeds and shows, on one public page, which of them can be trusted right now.
 
-> **Status:** release 1. All three feeds are checked, and it runs on a laptop today. The public page is waiting for AWS to verify a new account.
+**➜ See it live: [deeprajak.github.io/is-the-data-lying](https://deeprajak.github.io/is-the-data-lying/)**
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
   <img src="docs/images/page-light.png" alt="The public page. Its headline reads: Right now, 1 of 3 feeds is broken. Below it, GH Archive is marked Broken, with 3,404 events against a usual 146,028.">
 </picture>
 
-*The page on 31 December 2026, built from live data on a laptop.*
+*The page on 31 December 2026, with live data.*
 
 **Built with** Python, dbt, DuckDB, Amazon S3, Terraform and GitHub Actions.
 
