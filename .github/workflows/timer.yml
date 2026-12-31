@@ -1,0 +1,55 @@
+# Starts the monitor every half hour, because GitHub's own schedule is often late or skipped.
+# Every monitor run starts this workflow, which waits and then starts the next monitor run. The wait
+# is a setting of the environment "timer". GitHub does the waiting, so no machine is kept busy.
+name: Timer
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+# One timer at a time. A new one replaces the old one, so two runs never lead to two timers.
+concurrency:
+  group: timer
+  cancel-in-progress: true
+
+jobs:
+  start:
+    name: Wait, then start the monitor
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      actions: write # to start the monitor
+    environment:
+      name: timer
+      deployment: false # only the wait is needed, nothing is put online here
+    steps:
+      # Without its setting the environment does not wait at all, and the two workflows would start
+      # each other without a pause. So this stops unless the wait really happened.
+      - name: Make sure the wait took place
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
+          waited=$(( ($(date +%s) - $(date -d "$created" +%s)) / 60 ))
+          echo "Waited $waited minutes"
+          if [ "$waited" -lt 20 ]; then
+            echo "::error::The environment 'timer' has no waiting time. See docs/aws-setup.md."
+            exit 1
+          fi
+
+      - name: Start the monitor
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for pause in 30 60 120 240 0; do
+            state=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml" --jq .state) || state=""
+            if [ "$state" = "disabled_manually" ]; then
+              echo "The monitor is paused, so the timer ends here."
+              exit 0
+            fi
+            gh workflow run monitor.yml --repo "$GITHUB_REPOSITORY" --ref main -f only_if_due=true && exit 0
+            sleep "$pause"
+          done
+          exit 1

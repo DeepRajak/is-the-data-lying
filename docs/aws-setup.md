@@ -15,6 +15,7 @@ Prices and AWS terms were checked on 31 December 2026. Follow the links for the 
 | CloudFront distribution | Serves the page over HTTPS at an address like `https://d1234abcd.cloudfront.net/`. |
 | Sign-in provider and role (IAM) | Let one GitHub repository, on its `main` branch only, use these buckets without a stored key. |
 | Budget | Sends an email when the account's monthly cost nears a limit, 5 US dollars by default. |
+| Automatic stop (budget action, one policy, one role) | Blocks the hourly job when that limit is reached. |
 
 There is no server. Every hour GitHub Actions starts a machine, which reads the feeds, stores the
 results in the data bucket, builds the page and uploads it.
@@ -34,13 +35,19 @@ in one file per month, so a run only reads those and the small files of the last
 | Storage | about 32 MB after a year, at 0.023 per GB | under 0.01 |
 | Refreshing the page | 744 a month at most, and the first 1,000 are free | 0 |
 | Visitors | 1 TB and 10 million requests a month are free | 0 |
+| Budget with an automatic stop | the first two are free | 0 |
 | **Total** | | **about 0.22** |
 
-**If something goes wrong.** Three things keep a bug from running up a bill. A run stops itself when
-it sends far more requests than it ever needs (`MAX_REQUESTS` in `storage.py`): even if every run of a
-month did that, twice an hour, it would cost less than 6 US dollars. GitHub ends a run after 45
-minutes. And the job may only read, list and write files in one bucket, so it cannot start anything
-that costs money by the hour.
+**If something goes wrong.** Four things keep a bug from running up a bill:
+
+- A run stops itself when it sends far more requests than it ever needs (`MAX_REQUESTS` in
+  `storage.py`). Even if every run of a month did that, twice an hour, it would cost less than 6 US
+  dollars.
+- GitHub ends a run after 45 minutes.
+- The job may only read, list and write files in one bucket, so it cannot start anything that costs
+  money by the hour.
+- When the account's cost for the month reaches the budget, AWS blocks the job until the next month.
+  See [When the spending limit is reached](#when-the-spending-limit-is-reached).
 
 These are the prices for `us-east-1`. In the other regions this guide mentions, the same arithmetic
 gives much the same. Sources: [S3 prices](https://aws.amazon.com/s3/pricing/),
@@ -234,6 +241,16 @@ foreach ($item in $values.PSObject.Properties) {
 }
 ```
 
+Then give the timer its waiting time. Every run sets a timer that starts the next one, and GitHub
+does the waiting. Open **Settings** > **Environments** > **New environment**, call it `timer`, tick
+**Wait timer** and enter `30` minutes. Or with the command line:
+
+```powershell
+gh api --method PUT repos/OWNER/NAME/environments/timer -F wait_timer=30
+```
+
+This is free for public repositories. Without it the timer stops with a message.
+
 ## Step 6: First run
 
 Go back to the project folder. The usual amount of data for each feed is already committed. To
@@ -281,15 +298,22 @@ Look again a few hours later to see that runs also start on their own.
 
 ## What to expect from the schedule
 
-The job is planned for minute 17 of every hour, with a spare start at minute 47 that does nothing if
-the hour is already done.
-[GitHub does not promise that](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule):
+Two things start the monitor, so that it does not depend on one of them:
 
-- Runs can start late, and at busy times some are dropped. The next run fills in what was missed,
-  up to 48 hours back.
+- **The timer.** Every run starts the workflow **Timer**, which waits 30 minutes and then starts the
+  next run. There is only ever one timer.
+- **GitHub's schedule**, at minutes 17 and 47. [GitHub does not promise to keep
+  it](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule):
+  runs can start late, and at busy times some are dropped. It is the way back if the timer ever breaks.
+
+Whatever starts it, the monitor ends at once if this hour already has its page, so it works about once
+an hour. On the **Actions** tab, most short Monitor runs are such starts.
+
+- Hours that were missed are filled in by the next run, up to 48 hours back.
 - In a public repository, scheduled workflows are switched off after 60 days without activity in the
-  repository. The job `keep-alive` switches the workflow on again in every run, which is meant to
-  prevent that. If it ever fails to, enable the workflow on the **Actions** tab.
+  repository. The job `next` switches the schedule on again in every run, which is meant to prevent
+  that. If it ever fails to, enable the workflow on the **Actions** tab.
+- If nothing runs any more, start **Monitor** once by hand. That also sets a new timer.
 - A red run does not mean that the page is wrong. It also turns red when the page is fine but the
   monitor could not see a feed any more, so that somebody looks. The log says which it was.
 
@@ -297,10 +321,28 @@ If runs stop for more than three hours, the page stays online and says that the 
 a run fails, GitHub can
 [email you](https://docs.github.com/en/actions/concepts/workflows-and-actions/notifications-for-workflow-runs).
 
+## When the spending limit is reached
+
+AWS Budgets attaches the policy `data-monitor-stop` to the job's role and sends an email. From then on
+AWS refuses everything the job asks for, so runs turn red and the page says that the monitor is late.
+Nothing is deleted.
+
+- **It is not instant.** AWS updates its cost figures [up to three times a
+  day](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-managing-costs.html), so
+  the cost can end a little above the limit.
+- **It blocks this job, not the account.** Storage goes on costing its cent or less a month. Anything
+  else you run in the account counts towards the limit but is not stopped.
+- **It ends by itself.** AWS [takes such a policy off
+  again](https://aws.amazon.com/blogs/aws-cloud-financial-management/get-started-with-aws-budgets-actions/)
+  when the next month starts.
+- **To end it earlier**, find the cause first. Then open **Billing and Cost Management** >
+  **Budgets** > `data-monitor-monthly`, and undo the action in its history. AWS then does not check
+  the limit again that month, unless you also choose **Reset**.
+
 ## Pause it
 
-On GitHub open **Actions** > **Monitor** > the **...** menu > **Disable workflow**. **Enable
-workflow** starts it again. While it is paused, the page stays online and storage costs less than a
+On GitHub open **Actions** > **Monitor** > the **...** menu > **Disable workflow**. The timer then ends
+by itself. To go on, choose **Enable workflow** and then **Run workflow**. While it is paused, the page stays online and storage costs less than a
 cent a month.
 
 ## Remove everything
@@ -366,11 +408,13 @@ ignore them.
 | What you see | What to do |
 | --- | --- |
 | The Monitor run is skipped | `AWS_ROLE_ARN` is missing, or the run was started on a branch other than `main`. |
+| "The environment 'timer' has no waiting time" | Give it one (step 5). |
 | "The repository variable ... is missing" | Add that variable (step 5). |
 | "Not authorized to perform sts:AssumeRoleWithWebIdentity" | The name, capitals or numbers from step 2 do not match, or the repository was renamed. Correct `terraform.tfvars` and apply again. A repository created before 15 July 2026 must first switch on [immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims). |
 | "Your account must be verified before you can add ... CloudFront resources" | This happens on some new AWS accounts. Open a case with AWS Support, include the full message, and apply again once they have answered. Until then you can use GitHub Pages (step 3). |
 | "EntityAlreadyExists" for the GitHub provider | Set `create_github_oidc_provider` to `false` (step 3). |
 | "AccessDenied" while creating a bucket | On a "new" account, `aws_region` must be your project's region (step 1). |
+| "AccessDenied ... with an explicit deny" in a Monitor run | The spending limit was reached. See [above](#when-the-spending-limit-is-reached). |
 | "ExpiredToken" or "session has expired" | Run `aws login --profile signin` again. |
 | Terraform finds no credentials | Set `$env:AWS_PROFILE = "data-monitor"` in this window. |
 | "There are no baselines yet" | Commit `reference/baselines.json`. |
@@ -381,7 +425,7 @@ ignore them.
 
 - GitHub Pages does not let a project choose its own headers. The page brings its main security
   rules along itself, but the rule that no other site may show it in a frame only works on CloudFront.
-- The budget only warns. AWS does not stop anything, cost figures lag behind by hours, and forecast
+- The budget's stop reacts hours late, because AWS's cost figures lag behind. Forecast
   alerts need [about five weeks of history](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-best-practices.html).
 - With the free `cloudfront.net` address, CloudFront still accepts old TLS versions. Requiring TLS
   1.2 needs your own domain and certificate.

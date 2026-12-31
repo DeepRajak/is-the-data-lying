@@ -41,7 +41,7 @@ variable "budget_email" {
 }
 
 variable "budget_limit_usd" {
-  description = "Monthly spending, in US dollars, that the alerts are measured against."
+  description = "Monthly spending, in US dollars, that the alerts are measured against and that blocks the hourly job."
   type        = number
   default     = 5
 

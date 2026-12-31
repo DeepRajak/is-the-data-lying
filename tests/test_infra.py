@@ -24,6 +24,7 @@ def read(path: Path) -> str:
 TERRAFORM = re.sub(r"^\s*#.*\n", "", "".join(map(read, sorted(INFRA.glob("*.tf")))), flags=re.M)
 CI = read(WORKFLOWS / "ci.yml")
 MONITOR = read(WORKFLOWS / "monitor.yml")
+TIMER = read(WORKFLOWS / "timer.yml")
 
 
 def block(header: str) -> str:
@@ -42,9 +43,13 @@ def listed(name: str, text: str = TERRAFORM) -> set[str]:
 
 
 def test_nothing_is_allowed_for_everyone_or_on_everything():
-    assert listed("actions") and listed("identifiers") and listed("resources")
-    assert not [value for value in listed("actions") | listed("identifiers") if "*" in value]
-    assert "*" not in listed("resources")
+    stop = block('data "aws_iam_policy_document" "stop"')
+    allowed = TERRAFORM.replace(stop, "")
+    assert "Deny" not in allowed
+    actions, identifiers = listed("actions", allowed), listed("identifiers", allowed)
+    assert actions and identifiers and listed("resources", allowed)
+    assert not [value for value in actions | identifiers if "*" in value]
+    assert "*" not in listed("resources", allowed)
 
 
 def test_the_hourly_job_can_do_only_what_it_needs():
@@ -81,9 +86,40 @@ def test_the_site_bucket_trusts_only_our_own_distribution():
     assert "[aws_cloudfront_distribution.site[0].arn]" in policy
 
 
+def test_the_spending_limit_blocks_the_hourly_job_by_itself():
+    stop = block('data "aws_iam_policy_document" "stop"')
+    assert stop.count("statement {") == 1 and re.search(r'effect\s*= "Deny"', stop)
+    assert listed("actions", stop) == listed("resources", stop) == {"*"}
+
+    action = block('resource "aws_budgets_budget_action" "stop"')
+    for name, value in {
+        "budget_name": "aws_budgets_budget.monthly.name",
+        "action_type": '"APPLY_IAM_POLICY"',
+        "approval_model": '"AUTOMATIC"',
+        "notification_type": '"ACTUAL"',
+        "action_threshold_type": '"PERCENTAGE"',
+        "action_threshold_value": "100",
+        "policy_arn": "aws_iam_policy.stop.arn",
+        "roles": "[aws_iam_role.github_actions.name]",
+    }.items():
+        assert re.search(rf"\b{name}\s*= {re.escape(value)}$", action, re.M), name
+
+
+def test_the_stop_can_change_nothing_but_the_hourly_job():
+    """A role that may attach any policy could give itself every right in the account."""
+    permissions = block('data "aws_iam_policy_document" "budget_stop_permissions"')
+    assert listed("actions", permissions) == {"iam:AttachRolePolicy", "iam:DetachRolePolicy"}
+    assert "= [aws_iam_role.github_actions.arn]" in permissions
+    assert '"iam:PolicyARN"' in permissions and "= [aws_iam_policy.stop.arn]" in permissions
+
+    trust = block('data "aws_iam_policy_document" "budget_stop_trust"')
+    assert listed("identifiers", trust) == {"budgets.amazonaws.com"}
+    assert '"aws:SourceAccount"' in trust and '"aws:SourceArn"' in trust
+
+
 def test_no_long_lived_aws_keys_anywhere():
     assert "aws_iam_access_key" not in TERRAFORM and "aws_iam_user" not in TERRAFORM
-    for text in (CI, MONITOR):
+    for text in (CI, MONITOR, TIMER):
         assert not re.search(r"secrets\.|access.key", text, re.I)
 
 
@@ -165,8 +201,8 @@ def triggers(workflow: dict) -> dict:
 
 
 def test_workflows_start_and_reach_only_as_planned():
-    ci, monitor = yaml.safe_load(CI), yaml.safe_load(MONITOR)
-    assert {path.name for path in WORKFLOWS.iterdir()} == {"ci.yml", "monitor.yml"}
+    ci, monitor, timer = map(yaml.safe_load, (CI, MONITOR, TIMER))
+    assert {path.name for path in WORKFLOWS.iterdir()} == {"ci.yml", "monitor.yml", "timer.yml"}
 
     # pull_request_target would run a stranger's change with this repository's own rights.
     assert triggers(ci).keys() == {"pull_request", "push"}
@@ -176,16 +212,20 @@ def test_workflows_start_and_reach_only_as_planned():
     assert monitor["permissions"] == {"contents": "read", "id-token": "write"}
     assert "refs/heads/main" in monitor["jobs"]["run"]["if"]
 
-    jobs = [*ci["jobs"].values(), *monitor["jobs"].values()]
+    assert triggers(timer).keys() == {"workflow_dispatch"}
+    assert timer["permissions"] == {}
+
+    jobs = [job for workflow in (ci, monitor, timer) for job in workflow["jobs"].values()]
     own = {job["name"]: job["permissions"] for job in jobs if "permissions" in job}
     assert own == {
         "Put the page on GitHub Pages": {"pages": "write", "id-token": "write"},
-        "Keep the schedule switched on": {"actions": "write"},
+        "Set the timer for the next check": {"actions": "write"},
+        "Wait, then start the monitor": {"actions": "write"},
         "See if this hour is still to do": {"actions": "read"},
     }
-    # The job with that right runs one fixed command and nothing from this repository.
-    [step] = monitor["jobs"]["keep-alive"]["steps"]
-    assert step["run"].startswith("gh api --method PUT")
+    # The jobs that may start others run fixed commands and nothing from this repository.
+    for job in (monitor["jobs"]["next"], timer["jobs"]["start"]):
+        assert not [step for step in job["steps"] if "uses" in step]
     assert all(job["timeout-minutes"] for job in jobs)
 
 
@@ -199,6 +239,23 @@ def test_the_monitor_runs_at_a_sensible_time_and_is_never_cut_short():
     assert all(10 <= int(minute) <= 50 for minute in minutes.split(","))
     assert monitor["concurrency"]["cancel-in-progress"] is False
     assert monitor["jobs"]["run"]["timeout-minutes"] < 60  # the AWS credentials last an hour
+
+
+def test_every_run_leads_to_exactly_one_next_run():
+    following = yaml.safe_load(MONITOR)["jobs"]["next"]
+    assert "needs" not in following  # so a failed run does not end the chain
+    assert "gh workflow run timer.yml" in following["steps"][0]["run"]
+
+    timer = yaml.safe_load(TIMER)
+    # Two timers would double at every round.
+    assert timer["concurrency"] == {"group": "timer", "cancel-in-progress": True}
+    [start] = timer["jobs"].values()
+    assert start["environment"]["name"] == "timer"
+    check, launch = start["steps"]
+    # Without the wait, the two workflows would start each other as fast as they can.
+    assert '"$waited" -lt 20' in check["run"] and "exit 1" in check["run"]
+    assert "gh workflow run monitor.yml" in launch["run"]
+    assert "-f only_if_due=true" in launch["run"]
 
 
 def test_the_spare_start_does_nothing_if_the_hour_is_done():

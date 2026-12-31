@@ -6,10 +6,15 @@ on:
   schedule:
     # GH Archive publishes about 5 minutes past the hour, so by minute 17 its newest file is there.
     # GitHub's own queue is longest at the start of the hour, which is another reason to wait.
-    # GitHub also drops planned runs without saying so. The second start is a spare: the job "due"
-    # ends it at once if this hour already has its page.
+    # GitHub also drops planned runs without saying so. That is why there is a second start here and
+    # a timer in timer.yml. The job "due" ends every start that this hour no longer needs.
     - cron: "17,47 * * * *"
   workflow_dispatch: # adds a "Run workflow" button
+    inputs:
+      only_if_due:
+        description: Do nothing if this hour already has its page
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -30,19 +35,22 @@ jobs:
     outputs:
       needed: ${{ steps.look.outputs.needed }}
     steps:
-      # Every page leaves a file called "github-pages" behind. Before minute 6 the newest archive
-      # file may not have been there yet, so a page from then does not count. If the question gets
-      # no answer, the monitor runs: once too often is better than not at all.
+      # Every page leaves a file called "github-pages" behind. In the first minutes of an hour the
+      # newest archive file may not be there yet, so it is too early for a run, and a page from then
+      # does not count. If the question gets no answer, the monitor runs: once too often is better
+      # than not at all.
       - id: look
         env:
           GH_TOKEN: ${{ github.token }}
+          ONLY_IF_DUE: ${{ inputs.only_if_due }}
         run: |
           needed=yes
-          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ] || [ "$ONLY_IF_DUE" = "true" ]; then
             newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=1" \
               --jq '.artifacts[0].created_at // ""') || newest=""
             echo "Newest page: ${newest:-none found}"
             if [[ "$newest" > "$(date -u +%Y-%m-%dT%H:06)" ]]; then needed=no; fi
+            if [[ "$(date -u +%M)" < "10" ]]; then needed=no; fi
           fi
           echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
 
@@ -138,16 +146,27 @@ jobs:
       - id: deployment
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 
-  # GitHub switches a schedule off when nothing has happened in a public repository for 60 days, and
-  # the monitor would then stop without a sound. Switching it on again starts the 60 days anew.
-  keep-alive:
-    name: Keep the schedule switched on
-    if: github.event_name == 'schedule'
+  # GitHub's schedule alone is not reliable, so every run also sets a timer for the next one. This
+  # job waits for no other, so a run that fails still leads to a next run.
+  # GitHub also switches a schedule off when nothing has happened in a public repository for 60 days.
+  # Switching it on again starts the 60 days anew.
+  next:
+    name: Set the timer for the next check
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
     runs-on: ubuntu-24.04
-    timeout-minutes: 5
+    timeout-minutes: 15
     permissions:
       actions: write # only this, and only in this job
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Set the timer
+        run: |
+          for pause in 30 60 120 240 0; do
+            gh workflow run timer.yml --repo "$GITHUB_REPOSITORY" --ref main && exit 0
+            sleep "$pause"
+          done
+          exit 1
+      - name: Keep the schedule switched on
+        if: ${{ !cancelled() }}
         run: gh api --method PUT "repos/$GITHUB_REPOSITORY/actions/workflows/monitor.yml/enable"
