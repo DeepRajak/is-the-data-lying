@@ -24,6 +24,7 @@ logs/
 crash.log
 
 # Local notes
+/private/
 /reports/
 /research_notes/
 
