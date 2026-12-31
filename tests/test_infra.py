@@ -1,0 +1,195 @@
+"""Checks on the Terraform and workflow files that need neither Terraform nor AWS.
+
+Each one is about a mistake that would be silent or expensive: access that is too wide, history
+that can be deleted, or two files that no longer agree.
+"""
+
+import re
+from pathlib import Path
+
+import pytest
+import yaml
+
+from data_monitor.config import ROOT, SITE_DIR
+
+INFRA = ROOT / "infra"
+WORKFLOWS = ROOT / ".github" / "workflows"
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+# All Terraform files as one text, without the comments.
+TERRAFORM = re.sub(r"^\s*#.*\n", "", "".join(map(read, sorted(INFRA.glob("*.tf")))), flags=re.M)
+CI = read(WORKFLOWS / "ci.yml")
+MONITOR = read(WORKFLOWS / "monitor.yml")
+
+
+def block(header: str) -> str:
+    """One Terraform block. "terraform fmt" puts its closing brace at the start of a line."""
+    start = TERRAFORM.index(header + " {")
+    return TERRAFORM[start : TERRAFORM.index("\n}", start)]
+
+
+def listed(name: str, text: str = TERRAFORM) -> set[str]:
+    """Every quoted value in a list called `name`, as in: actions = ["s3:GetObject"]."""
+    lists = re.findall(rf"\b{name}\s*=\s*\[(.*?)\]", text, re.S)
+    return {value for values in lists for value in re.findall(r'"(.*?)"', values)}
+
+
+# ---------- Who may do what in AWS ----------
+
+
+def test_nothing_is_allowed_for_everyone_or_on_everything():
+    assert listed("actions") and listed("identifiers") and listed("resources")
+    assert not [value for value in listed("actions") | listed("identifiers") if "*" in value]
+    assert "*" not in listed("resources")
+
+
+def test_the_hourly_job_can_do_only_what_it_needs():
+    """In particular it can delete nothing. A longer list should be a deliberate decision."""
+    permissions = block('data "aws_iam_policy_document" "github_permissions"')
+    assert listed("actions", permissions) == {
+        "s3:ListBucket",
+        "s3:GetObject",
+        "s3:PutObject",
+        "cloudfront:CreateInvalidation",
+    }
+    assert listed("values", permissions) == {"raw/*"}
+    assert {value for value in listed("resources", permissions) if ".data.arn" in value} == {
+        "${aws_s3_bucket.data.arn}/raw/*",
+    }
+
+
+def test_only_the_main_branch_of_one_repository_gets_in():
+    trust = block('data "aws_iam_policy_document" "github_trust"')
+    assert re.findall(r'test\s*= "(\w+)"', trust) == ["StringEquals", "StringEquals"]
+    assert re.findall(r'variable = "\$\{local\.github_issuer\}:(\w+)"', trust) == ["aud", "sub"]
+
+    [subject] = re.findall(r'github_subject\s*= "(.*)"', TERRAFORM)
+    assert "*" not in subject
+    assert "@${var.github_owner_id}/" in subject and "@${var.github_repository_id}:" in subject
+    assert subject.endswith(":ref:refs/heads/main")
+
+
+def test_the_site_bucket_trusts_only_our_own_distribution():
+    """CloudFront is one service for all customers, so naming the service alone is not enough."""
+    policy = block('data "aws_iam_policy_document" "site_bucket"')
+    assert listed("actions", policy) == {"s3:GetObject"}
+    assert '"AWS:SourceArn"' in policy
+    assert "[aws_cloudfront_distribution.site.arn]" in policy
+
+
+def test_no_long_lived_aws_keys_anywhere():
+    assert "aws_iam_access_key" not in TERRAFORM and "aws_iam_user" not in TERRAFORM
+    for text in (CI, MONITOR):
+        assert not re.search(r"secrets\.|access.key", text, re.I)
+
+
+# ---------- What is stored ----------
+
+
+@pytest.mark.parametrize(
+    "bucket", re.findall(r'^resource "aws_s3_bucket" "(\w+)"', TERRAFORM, re.M)
+)
+def test_every_bucket_is_private_and_encrypted(bucket):
+    access = block(f'resource "aws_s3_bucket_public_access_block" "{bucket}"')
+    assert access.count("= true") == 4
+    assert block(f'resource "aws_s3_bucket_server_side_encryption_configuration" "{bucket}"')
+
+
+def test_the_history_cannot_be_deleted_by_accident():
+    bucket = block('resource "aws_s3_bucket" "data"')
+    assert "prevent_destroy = true" in bucket and "force_destroy" not in bucket
+    assert '"Enabled"' in block('resource "aws_s3_bucket_versioning" "data"')
+    # Replaced copies may expire, the current ones never.
+    lifecycle = block('resource "aws_s3_bucket_lifecycle_configuration" "data"')
+    assert "noncurrent_version_expiration {" in lifecycle
+    assert not re.search(r"\bexpiration \{", lifecycle)
+
+
+# ---------- What the owner fills in ----------
+
+
+def test_a_forgotten_placeholder_is_refused():
+    """Otherwise a spending alert could go to an address that does not exist."""
+    example = read(INFRA / "terraform.tfvars.example")
+    placeholders = dict(re.findall(r'^(\w+)\s*= "(.*)"$', example, re.M))
+    variables = {
+        name: block(f'variable "{name}"') for name in re.findall(r'variable "(\w+)"', TERRAFORM)
+    }
+    required = {
+        name for name, text in variables.items() if not re.search(r"^  default ", text, re.M)
+    }
+
+    assert placeholders.keys() == required
+    assert "budget_email" in required
+    for name, value in placeholders.items():
+        [pattern] = re.findall(r'regex\("(.*)", var\.', variables[name])
+        assert not re.search(pattern.replace("\\\\", "\\"), value), name
+
+
+def test_the_monitor_reads_exactly_the_variables_terraform_prints():
+    printed = set(re.findall(r"^    (\w+)\s*= ", block('output "github_actions_variables"'), re.M))
+    assert set(re.findall(r"\bvars\.(\w+)", MONITOR)) == printed
+    # A missing role skips the job. Any other missing variable must stop it with a message.
+    checks = yaml.safe_load(MONITOR)["jobs"]["run"]["steps"][0]["run"]
+    assert set(re.findall(r"\b[A-Z_]{6,}\b", checks)) == printed - {"AWS_ROLE_ARN"}
+
+
+# ---------- Workflows ----------
+
+
+def triggers(workflow: dict) -> dict:
+    return workflow[True]  # YAML reads the bare word "on" as true
+
+
+def test_workflows_start_and_reach_only_as_planned():
+    ci, monitor = yaml.safe_load(CI), yaml.safe_load(MONITOR)
+    assert {path.name for path in WORKFLOWS.iterdir()} == {"ci.yml", "monitor.yml"}
+
+    # pull_request_target would run a stranger's change with this repository's own rights.
+    assert triggers(ci).keys() == {"pull_request", "push"}
+    assert ci["permissions"] == {"contents": "read"}
+
+    assert triggers(monitor).keys() == {"schedule", "workflow_dispatch"}
+    assert monitor["permissions"] == {"contents": "read", "id-token": "write"}
+    assert "refs/heads/main" in monitor["jobs"]["run"]["if"]
+
+    jobs = [*ci["jobs"].values(), *monitor["jobs"].values()]
+    assert not [job for job in jobs if "permissions" in job]
+    assert all(job["timeout-minutes"] for job in jobs)
+
+
+def test_the_monitor_runs_at_a_sensible_time_and_is_never_cut_short():
+    monitor = yaml.safe_load(MONITOR)
+    [schedule] = triggers(monitor)["schedule"]
+    minute, *rest = schedule["cron"].split()
+    assert rest == ["*"] * 4
+    assert 10 <= int(minute) <= 50  # after GH Archive's file, and away from the start of the hour
+    assert monitor["concurrency"]["cancel-in-progress"] is False
+    assert monitor["jobs"]["run"]["timeout-minutes"] < 60  # the AWS credentials last an hour
+
+
+def test_actions_are_pinned_to_a_commit():
+    """A tag can be moved to other code later. A commit cannot."""
+    used = re.findall(r"uses: (.*)", CI + MONITOR)
+    assert used
+    pinned = re.compile(r"[\w-]+/[\w-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+")
+    assert [line for line in used if not pinned.fullmatch(line)] == []
+
+
+def test_ci_finds_the_page_tests():
+    """Node reports success when its pattern matches no file at all."""
+    [pattern] = re.findall(r'node --test "(.*)"', CI)
+    assert list(ROOT.glob(pattern))
+
+
+def test_the_server_sends_the_same_policy_as_the_page():
+    """Browsers apply both. A rule loosened in only one of them would work in one place only."""
+    [in_page] = re.findall(
+        r'http-equiv="Content-Security-Policy" content="(.*?)"', read(SITE_DIR / "index.html")
+    )
+    # Browsers accept this last rule only as a header.
+    assert listed("content_security_policy") == {*in_page.split("; "), "frame-ancestors 'none'"}

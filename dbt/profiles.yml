@@ -1,0 +1,8 @@
+# One local DuckDB file. The pipeline says where it is, so nothing here depends on the machine.
+data_monitor:
+  target: local
+  outputs:
+    local:
+      type: duckdb
+      path: "{{ env_var('DATA_MONITOR_DB_PATH') }}"
+      threads: 4

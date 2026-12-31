@@ -1,0 +1,58 @@
+# The data contract for every monitored feed: what we expect, and when to complain.
+# Read by the collectors (fields) and by dbt (thresholds), so there is one source of truth.
+# A volume ratio is this window's record count divided by the fixed baseline in reference/baselines.json.
+version: 1
+feeds:
+  - id: gharchive
+    name: GH Archive
+    description: Hourly archive of public GitHub activity. A third-party project, not run by GitHub.
+    homepage: https://www.gharchive.org/
+    unit: events per hour
+    window_minutes: 60
+    max_age_hours: 5            # newest checked hour older than this means we do not know
+    required_fields: [id, type, actor, repo, payload, public, created_at]
+    known_fields: [id, type, actor, repo, payload, public, created_at, org]
+    category_field: type
+    expected_categories: [PushEvent, PullRequestEvent, CreateEvent, WatchEvent]
+    checks:
+      freshness_seconds: {warn: 1800, fail: 7200}     # file published after the hour ended
+      volume_ratio_low: {warn: 0.7, fail: 0.4}
+      volume_ratio_high: {warn: 2.5}
+      missing_field_rate: {warn: 0.001, fail: 0.01}
+      duplicate_rate: {warn: 0.001, fail: 0.01}
+
+  - id: wikimedia
+    name: Wikimedia recent changes
+    description: Live stream of edits and other changes across Wikipedia and its sister projects.
+    homepage: https://stream.wikimedia.org/
+    unit: events in the first minute of the hour
+    window_minutes: 1
+    max_age_hours: 4
+    required_fields: [meta, type, title, user, wiki, timestamp, bot, server_name]
+    known_fields: null          # shape varies by event type, so new fields are not checked
+    category_field: type
+    expected_categories: [edit, categorize, log]
+    checks:
+      freshness_seconds: {warn: 120, fail: 900}       # age of the newest event when we connect live
+      volume_ratio_low: {warn: 0.4, fail: 0.15}
+      volume_ratio_high: {warn: 4.0}
+      missing_field_rate: {warn: 0.001, fail: 0.01}
+      duplicate_rate: {warn: 0.001, fail: 0.01}
+
+  - id: usgs
+    name: USGS earthquakes
+    description: Earthquakes recorded worldwide in the past 24 hours, from the US Geological Survey.
+    homepage: https://earthquake.usgs.gov/earthquakes/feed/
+    unit: earthquakes in 24 hours
+    window_minutes: 1440
+    max_age_hours: 4
+    required_fields: [id, geometry, properties.time, properties.updated, properties.place, properties.type, properties.status]
+    known_fields: null
+    category_field: properties.type
+    expected_categories: [earthquake]
+    checks:
+      freshness_seconds: {warn: 900, fail: 3600}      # age of the feed file when we fetch it
+      volume_ratio_low: {warn: 0.5, fail: 0.25}
+      volume_ratio_high: {warn: 4.0}                  # a real aftershock swarm can do this, so never a fail
+      missing_field_rate: {warn: 0.01, fail: 0.05}
+      duplicate_rate: {warn: 0.001, fail: 0.01}

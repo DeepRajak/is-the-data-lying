@@ -1,0 +1,29 @@
+# The seven checks, one model each. Their rules are tested in _checks_unit_tests.yml.
+models:
+  - name: int_check_inputs
+    description: >
+      One row per hour we managed to read, with the measurements, the baseline and the contract's
+      limits side by side. Every check except availability starts from here.
+
+  - name: int_check_availability
+    description: Reachable. Fails when our checker could not read the feed.
+
+  - name: int_check_freshness
+    description: On time. Compares the delay with the contract's limits.
+
+  - name: int_check_volume
+    description: Normal amount. Compares the count with the feed's fixed baseline.
+
+  - name: int_check_categories
+    description: All kinds present. Fails when an expected kind of record is absent.
+
+  - name: int_check_completeness
+    description: Fields filled in. Compares the share of incomplete records with the contract's limits.
+
+  - name: int_check_duplicates
+    description: No repeats. Compares the share of repeated ids with the contract's limits.
+
+  - name: int_check_schema
+    description: >
+      Expected shape. Fails when a required field is gone from every record, and warns about unknown
+      fields and unreadable records.

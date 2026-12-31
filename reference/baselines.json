@@ -1,0 +1,205 @@
+{
+  "version": 1,
+  "feeds": [
+    {
+      "feed_id": "gharchive",
+      "baseline_count": 146027.5,
+      "note": "Median number of events in the hourly files for 03:00, 09:00, 15:00 and 21:00 UTC on 10 December 2025, 13 December 2025, 7 January 2026 and 10 January 2026. These are two Wednesdays and two Saturdays from before the archive began to shrink.",
+      "sampled_at": "2026-12-31T10:11:43Z",
+      "samples": [
+        {
+          "hour": "2025-12-10T03:00:00Z",
+          "record_count": 146013
+        },
+        {
+          "hour": "2025-12-10T09:00:00Z",
+          "record_count": 145952
+        },
+        {
+          "hour": "2025-12-10T15:00:00Z",
+          "record_count": 148152
+        },
+        {
+          "hour": "2025-12-10T21:00:00Z",
+          "record_count": 147998
+        },
+        {
+          "hour": "2025-12-13T03:00:00Z",
+          "record_count": 140723
+        },
+        {
+          "hour": "2025-12-13T09:00:00Z",
+          "record_count": 146042
+        },
+        {
+          "hour": "2025-12-13T15:00:00Z",
+          "record_count": 147872
+        },
+        {
+          "hour": "2025-12-13T21:00:00Z",
+          "record_count": 144553
+        },
+        {
+          "hour": "2026-01-07T03:00:00Z",
+          "record_count": 141932
+        },
+        {
+          "hour": "2026-01-07T09:00:00Z",
+          "record_count": 145636
+        },
+        {
+          "hour": "2026-01-07T15:00:00Z",
+          "record_count": 148352
+        },
+        {
+          "hour": "2026-01-07T21:00:00Z",
+          "record_count": 145830
+        },
+        {
+          "hour": "2026-01-10T03:00:00Z",
+          "record_count": 140314
+        },
+        {
+          "hour": "2026-01-10T09:00:00Z",
+          "record_count": 146715
+        },
+        {
+          "hour": "2026-01-10T15:00:00Z",
+          "record_count": 152189
+        },
+        {
+          "hour": "2026-01-10T21:00:00Z",
+          "record_count": 147751
+        }
+      ]
+    },
+    {
+      "feed_id": "usgs",
+      "baseline_count": 338.0,
+      "note": "Median number of earthquakes recorded per full UTC day, over the 30 days from 1 December 2026 to 30 December 2026.",
+      "sampled_at": "2026-12-31T10:11:47Z",
+      "samples": [
+        {
+          "hour": "2026-12-01T23:00:00Z",
+          "record_count": 361
+        },
+        {
+          "hour": "2026-12-02T23:00:00Z",
+          "record_count": 499
+        },
+        {
+          "hour": "2026-12-03T23:00:00Z",
+          "record_count": 360
+        },
+        {
+          "hour": "2026-12-04T23:00:00Z",
+          "record_count": 494
+        },
+        {
+          "hour": "2026-12-05T23:00:00Z",
+          "record_count": 460
+        },
+        {
+          "hour": "2026-12-06T23:00:00Z",
+          "record_count": 476
+        },
+        {
+          "hour": "2026-12-07T23:00:00Z",
+          "record_count": 408
+        },
+        {
+          "hour": "2026-12-08T23:00:00Z",
+          "record_count": 390
+        },
+        {
+          "hour": "2026-12-09T23:00:00Z",
+          "record_count": 383
+        },
+        {
+          "hour": "2026-12-10T23:00:00Z",
+          "record_count": 335
+        },
+        {
+          "hour": "2026-12-11T23:00:00Z",
+          "record_count": 370
+        },
+        {
+          "hour": "2026-12-12T23:00:00Z",
+          "record_count": 288
+        },
+        {
+          "hour": "2026-12-13T23:00:00Z",
+          "record_count": 394
+        },
+        {
+          "hour": "2026-12-14T23:00:00Z",
+          "record_count": 341
+        },
+        {
+          "hour": "2026-12-15T23:00:00Z",
+          "record_count": 368
+        },
+        {
+          "hour": "2026-12-16T23:00:00Z",
+          "record_count": 300
+        },
+        {
+          "hour": "2026-12-17T23:00:00Z",
+          "record_count": 327
+        },
+        {
+          "hour": "2026-12-18T23:00:00Z",
+          "record_count": 234
+        },
+        {
+          "hour": "2026-12-19T23:00:00Z",
+          "record_count": 271
+        },
+        {
+          "hour": "2026-12-20T23:00:00Z",
+          "record_count": 362
+        },
+        {
+          "hour": "2026-12-21T23:00:00Z",
+          "record_count": 276
+        },
+        {
+          "hour": "2026-12-22T23:00:00Z",
+          "record_count": 250
+        },
+        {
+          "hour": "2026-12-23T23:00:00Z",
+          "record_count": 321
+        },
+        {
+          "hour": "2026-12-24T23:00:00Z",
+          "record_count": 281
+        },
+        {
+          "hour": "2026-12-25T23:00:00Z",
+          "record_count": 341
+        },
+        {
+          "hour": "2026-12-26T23:00:00Z",
+          "record_count": 261
+        },
+        {
+          "hour": "2026-12-27T23:00:00Z",
+          "record_count": 302
+        },
+        {
+          "hour": "2026-12-28T23:00:00Z",
+          "record_count": 243
+        },
+        {
+          "hour": "2026-12-29T23:00:00Z",
+          "record_count": 225
+        },
+        {
+          "hour": "2026-12-30T23:00:00Z",
+          "record_count": 251
+        }
+      ]
+    }
+  ]
+}

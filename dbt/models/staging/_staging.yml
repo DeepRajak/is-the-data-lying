@@ -1,0 +1,46 @@
+# The three inputs, typed and named: raw observations, the data contract and the baselines.
+models:
+  - name: stg_observations
+    description: >
+      Typed view of the raw observation files. It is tested as fct_observations, which is a copy of it,
+      so that the tests do not read every raw file again.
+
+  - name: stg_contracts
+    description: One row per monitored feed, with its description and every threshold.
+    columns:
+      - name: feed_id
+        data_tests: [unique, not_null]
+      - name: feed_order
+        description: Position in the contract. The page lists the feeds in this order.
+        data_tests: [not_null]
+      - name: feed_name
+        data_tests: [not_null]
+      - name: description
+        data_tests: [not_null]
+      - name: homepage
+        data_tests: [not_null]
+      - name: unit
+        data_tests: [not_null]
+      - name: things
+        description: The plural noun in the unit, such as "events". Used in sentences.
+        data_tests: [not_null]
+      - name: window_minutes
+        data_tests: [not_null]
+      - name: max_age_hours
+        description: >
+          How old the newest hour may be before we say "unknown". Unlike the other limits this one is
+          required, because without it an old result would count as current for ever.
+        data_tests: [not_null]
+
+  - name: stg_baselines
+    description: One row per feed with a fixed baseline. A feed without one gets no volume check.
+    columns:
+      - name: feed_id
+        data_tests:
+          - unique
+          - not_null
+          # A misspelt feed id would otherwise just switch that feed's volume check off
+          - relationships:
+              arguments:
+                to: ref('stg_contracts')
+                field: feed_id

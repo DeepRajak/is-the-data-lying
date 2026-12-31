@@ -1,0 +1,72 @@
+# Checks the feeds and publishes the page, every hour.
+# It does nothing until the repository variables exist: see docs/aws-setup.md.
+name: Monitor
+
+on:
+  schedule:
+    # GH Archive publishes about 5 minutes past the hour, so by minute 17 its newest file is there.
+    # GitHub's own queue is longest at the start of the hour, which is another reason to wait.
+    - cron: "17 * * * *"
+  workflow_dispatch: # adds a "Run workflow" button
+
+permissions:
+  contents: read
+  id-token: write # lets the job ask GitHub for the signed note that AWS accepts instead of a key
+
+# One run at a time. The next one waits, because stopping a run could cut an upload short.
+concurrency:
+  group: monitor
+  cancel-in-progress: false
+
+jobs:
+  run:
+    name: Check the feeds and publish the page
+    # A fork does not get this repository's variables, so there the job is skipped. AWS accepts
+    # only the main branch, so on any other branch it would fail.
+    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    runs-on: ubuntu-24.04
+    # With every feed stalling, the retries alone take about half an hour. The AWS credentials
+    # last one hour, so the job has to end before that.
+    timeout-minutes: 45
+    env:
+      AWS_REGION: ${{ vars.AWS_REGION }}
+      DATA_MONITOR_STORAGE: ${{ vars.DATA_MONITOR_STORAGE }}
+      DATA_MONITOR_SITE_BUCKET: ${{ vars.DATA_MONITOR_SITE_BUCKET }}
+      DATA_MONITOR_DISTRIBUTION_ID: ${{ vars.DATA_MONITOR_DISTRIBUTION_ID }}
+      DATA_MONITOR_CONTACT: ${{ vars.DATA_MONITOR_CONTACT }}
+    steps:
+      # Without this, a forgotten DATA_MONITOR_STORAGE would quietly mean "this machine's own
+      # disk", which is erased after the run.
+      - name: Stop if a repository variable is missing
+        run: |
+          missing=0
+          for name in AWS_REGION DATA_MONITOR_STORAGE DATA_MONITOR_SITE_BUCKET \
+                      DATA_MONITOR_DISTRIBUTION_ID DATA_MONITOR_CONTACT; do
+            if [ -z "${!name}" ]; then
+              echo "::error::The repository variable $name is missing. See docs/aws-setup.md."
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: "0.14.0"
+
+      - name: Install the exact versions in uv.lock
+        run: uv sync --locked --no-dev
+
+      # After the installation, so that no ready-made credentials lie around while install scripts
+      # run. That is not a hard barrier: any step in this job could ask for its own. The real
+      # protection is how little the role may do.
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.AWS_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+
+      - name: Collect, check and publish
+        run: uv run --no-sync data-monitor run

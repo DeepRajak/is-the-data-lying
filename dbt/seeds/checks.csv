@@ -1,0 +1,8 @@
+check_name,check_label,check_order
+availability,Reachable,1
+freshness,On time,2
+volume,Normal amount,3
+categories,All kinds present,4
+completeness,Fields filled in,5
+duplicates,No repeats,6
+schema,Expected shape,7

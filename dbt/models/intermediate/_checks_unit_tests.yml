@@ -1,0 +1,286 @@
+# Unit tests for the rules of each check. The observation_id says which case a row is about.
+# An empty CSV value is null.
+
+unit_tests:
+  - name: availability_wording
+    description: Only a successful read passes. The sentence says how far our checker got.
+    model: int_check_availability
+    given:
+      - input: ref('fct_observations')
+        format: csv
+        rows: |
+          observation_id,fetch_status,attempts,http_status
+          first attempt,ok,1,200
+          third attempt,ok,3,200
+          no answer at all,unreachable,4,
+          refused,unreachable,1,403
+          stalled halfway,unreachable,4,200
+          no file,missing,1,404
+          damaged file,invalid,4,200
+    expect:
+      format: csv
+      rows: |
+        observation_id,observed_value,result,detail
+        first attempt,1,pass,Our checker read the feed on the first attempt
+        third attempt,1,pass,Our checker read the feed after 3 attempts
+        no answer at all,0,fail,Could not be reached from our checker after 4 attempts
+        refused,0,fail,Answered requests from our checker with an error after 1 attempt (HTTP 403)
+        stalled halfway,0,fail,Did not finish answering requests from our checker after 4 attempts
+        no file,0,fail,There was nothing to read for this hour when our checker looked (HTTP 404)
+        damaged file,0,fail,Our checker could not make sense of what it received
+
+  - name: freshness_limits
+    description: A delay at a limit does not trip it, and a limit that is not set does not apply.
+    model: int_check_freshness
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,delay_seconds,freshness_warn_above,freshness_fail_above
+          no delay,0,1800,7200
+          at warn limit,1800,1800,7200
+          just over warn limit,1801,1800,7200
+          at fail limit,7200,1800,7200
+          just over fail limit,7201,1800,7200
+          no fail limit is set,90000,1800,
+          no warn limit is set,3600,,7200
+          no limit is set at all,90000,,
+          delay not known,,1800,7200
+    expect:
+      format: csv
+      rows: |
+        observation_id,result,detail
+        no delay,pass,The data was less than a second behind; the limit is 30 minutes
+        at warn limit,pass,The data was 30 minutes behind; the limit is 30 minutes
+        just over warn limit,warn,The data was 30 minutes 1 second behind; the limit is 30 minutes
+        at fail limit,warn,The data was 2 hours behind; the limit is 30 minutes
+        just over fail limit,fail,The data was 2 hours 1 second behind; the limit is 2 hours
+        no fail limit is set,warn,The data was 1 day 1 hour behind; the limit is 30 minutes
+        no warn limit is set,pass,The data was 1 hour behind; the limit is 2 hours
+        no limit is set at all,not_measured,No limit is set for this check
+        delay not known,not_measured,The delay could not be measured for this hour
+
+  - name: volume_limits
+    description: A ratio at a limit does not trip it, and a limit that is not set does not apply.
+    model: int_check_volume
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,record_count,baseline_count,things,volume_warn_below,volume_fail_below,volume_warn_above,volume_fail_above
+          at low warn limit,700,1000,events,0.7,0.4,2.5,
+          under low warn limit,699,1000,events,0.7,0.4,2.5,
+          at low fail limit,400,1000,events,0.7,0.4,2.5,
+          under low fail limit,399,1000,events,0.7,0.4,2.5,
+          at high warn limit,2500,1000,events,0.7,0.4,2.5,
+          far over but no high fail limit is set,90000,1000,events,0.7,0.4,2.5,
+          over high fail limit,90000,1000,events,0.7,0.4,2.5,10
+          no limit is set at all,1,1000,events,,,,
+    expect:
+      format: csv
+      rows: |
+        observation_id,observed_value,result
+        at low warn limit,0.7,pass
+        under low warn limit,0.699,warn
+        at low fail limit,0.4,warn
+        under low fail limit,0.399,fail
+        at high warn limit,2.5,pass
+        far over but no high fail limit is set,90,warn
+        over high fail limit,90,fail
+        no limit is set at all,0.001,not_measured
+
+  - name: volume_without_a_usable_baseline
+    description: No baseline, or one of zero, gives not_measured. Never an error, infinity or a pass.
+    model: int_check_volume
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,record_count,baseline_count,things,volume_warn_below,volume_fail_below,volume_warn_above
+          no baseline,2638,,events,0.7,0.4,2.5
+          baseline of zero,2638,0,events,0.7,0.4,2.5
+          baseline of zero and no records,0,0,events,0.7,0.4,2.5
+    expect:
+      format: csv
+      rows: |
+        observation_id,observed_value,result,detail
+        no baseline,,not_measured,"2,638 events; there is no usual amount to compare this with"
+        baseline of zero,,not_measured,"2,638 events; there is no usual amount to compare this with"
+        baseline of zero and no records,,not_measured,0 events; there is no usual amount to compare this with
+
+  - name: volume_wording
+    description: Rounding must never turn "almost none" into 0% or "almost all" into 100%.
+    model: int_check_volume
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,record_count,baseline_count,things,volume_fail_below
+          none,0,146000,events,0.4
+          just one,1,250,earthquakes,0.4
+          almost none,3,146000,events,0.4
+          exactly half a percent,5,1000,events,0.4
+          a small share,2638,146000,events,0.4
+          nearly all,997,1000,events,0.4
+          all but one,145999,146000,events,0.4
+          exactly the usual,146000,146000,events,0.4
+          one more than usual,146001,146000,events,0.4
+          a flood,1825000,146000,events,0.4
+    expect:
+      format: csv
+      rows: |
+        observation_id,detail
+        none,"No events at all; the usual number is 146,000"
+        just one,"1 earthquake, about 0.4% of the usual 250"
+        almost none,"3 events, less than 0.1% of the usual 146,000"
+        exactly half a percent,"5 events, about 1% of the usual 1,000"
+        a small share,"2,638 events, about 2% of the usual 146,000"
+        nearly all,"997 events, about 99.7% of the usual 1,000"
+        all but one,"145,999 events, more than 99.9% of the usual 146,000"
+        exactly the usual,"146,000 events, 100% of the usual 146,000"
+        one more than usual,"146,001 events, just over 100% of the usual 146,000"
+        a flood,"1,825,000 events, about 1,250% of the usual 146,000"
+
+  - name: categories_expected_in_every_hour
+    description: Every expected kind must appear at least once. Zero records means none of them did.
+    model: int_check_categories
+    given:
+      - input: ref('int_check_inputs')
+        rows:
+          - observation_id: all present
+            record_count: 30
+            window_minutes: 60
+            expected_categories: [PushEvent, WatchEvent]
+            category_counts: [{category: PushEvent, record_count: 20}, {category: WatchEvent, record_count: 9}, {category: ForkEvent, record_count: 1}]
+          - observation_id: one absent
+            record_count: 10
+            window_minutes: 60
+            expected_categories: [PushEvent, WatchEvent]
+            category_counts: [{category: WatchEvent, record_count: 10}]
+          - observation_id: three absent
+            record_count: 10
+            window_minutes: 1
+            expected_categories: [edit, categorize, log, new]
+            category_counts: [{category: new, record_count: 10}]
+          - observation_id: zero records
+            record_count: 0
+            window_minutes: 60
+            expected_categories: [PushEvent, WatchEvent]
+            category_counts: []
+          - observation_id: zero records and one expected kind
+            record_count: 0
+            window_minutes: 1440
+            expected_categories: [earthquake]
+            category_counts: []
+          - observation_id: kinds were not recorded
+            record_count: 10
+            window_minutes: 60
+            expected_categories: [PushEvent]
+            category_counts: null
+          - observation_id: nothing is expected
+            record_count: 10
+            window_minutes: 60
+            expected_categories: null
+            category_counts: [{category: WatchEvent, record_count: 10}]
+    expect:
+      format: csv
+      rows: |
+        observation_id,observed_value,result,detail
+        all present,0,pass,Every expected kind appeared: PushEvent and WatchEvent
+        one absent,1,fail,No PushEvent records at all; they are expected in every hour
+        three absent,3,fail,"No edit, categorize or log records at all; they are expected in every 1-minute sample"
+        zero records,2,fail,No records of any kind; PushEvent and WatchEvent are expected in every hour
+        zero records and one expected kind,1,fail,No records of any kind; earthquake is expected in every 24 hours
+        kinds were not recorded,1,fail,No PushEvent records at all; they are expected in every hour
+        nothing is expected,,not_measured,The contract lists no expected kinds for this feed
+
+  - name: completeness_limits
+    description: A rate at a limit does not trip it, and zero records leave nothing to judge.
+    model: int_check_completeness
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,record_count,records_missing_required,things,missing_field_warn_above,missing_field_fail_above
+          none missing,146000,0,events,0.001,0.01
+          at warn limit,146000,146,events,0.001,0.01
+          just over warn limit,146000,147,events,0.001,0.01
+          at fail limit,146000,1460,events,0.001,0.01
+          just over fail limit,146000,1461,events,0.001,0.01
+          no fail limit is set,1000,1000,events,0.001,
+          zero records,0,0,events,0.001,0.01
+    expect:
+      format: csv
+      rows: |
+        observation_id,result,detail
+        none missing,pass,"Every one of 146,000 events had all its required fields"
+        at warn limit,pass,"146 of 146,000 events lacked a required field; the limit is 0.1%"
+        just over warn limit,warn,"147 of 146,000 events lacked a required field; the limit is 0.1%"
+        at fail limit,warn,"1,460 of 146,000 events lacked a required field; the limit is 0.1%"
+        just over fail limit,fail,"1,461 of 146,000 events lacked a required field; the limit is 1%"
+        no fail limit is set,warn,"1,000 of 1,000 events lacked a required field; the limit is 0.1%"
+        zero records,not_measured,There were no events to check
+
+  - name: duplicate_limits
+    description: A rate at a limit does not trip it, and zero records leave nothing to judge.
+    model: int_check_duplicates
+    given:
+      - input: ref('int_check_inputs')
+        format: csv
+        rows: |
+          observation_id,record_count,duplicate_count,things,duplicate_warn_above,duplicate_fail_above
+          no repeats,146000,0,events,0.001,0.01
+          at warn limit,146000,146,events,0.001,0.01
+          just over warn limit,146000,147,events,0.001,0.01
+          at fail limit,146000,1460,events,0.001,0.01
+          just over fail limit,146000,1461,events,0.001,0.01
+          no limit is set at all,146000,146000,events,,
+          zero records,0,0,events,0.001,0.01
+    expect:
+      format: csv
+      rows: |
+        observation_id,result,detail
+        no repeats,pass,"No repeated ids in 146,000 events"
+        at warn limit,pass,"146 of 146,000 events had an id already seen; the limit is 0.1%"
+        just over warn limit,warn,"147 of 146,000 events had an id already seen; the limit is 0.1%"
+        at fail limit,warn,"1,460 of 146,000 events had an id already seen; the limit is 0.1%"
+        just over fail limit,fail,"1,461 of 146,000 events had an id already seen; the limit is 1%"
+        no limit is set at all,not_measured,No limit is set for this check
+        zero records,not_measured,There were no events to check
+
+  - name: schema_problems
+    description: >
+      A field gone from every record is a fail. A field gone from some records is not this check's
+      business. Unknown fields and unreadable records are warnings.
+    model: int_check_schema
+    given:
+      - input: ref('int_check_inputs')
+        rows:
+          - {observation_id: as expected, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [], unexpected_fields: []}
+          - {observation_id: new fields are not checked, record_count: 100, invalid_record_count: 0, known_fields: null, missing_fields: [], unexpected_fields: []}
+          - {observation_id: gone from every record, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [{field: actor, missing_count: 100}, {field: repo, missing_count: 99}], unexpected_fields: []}
+          - {observation_id: gone from all but one, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [{field: repo, missing_count: 99}], unexpected_fields: []}
+          - {observation_id: one unknown field, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [], unexpected_fields: [sponsor]}
+          - {observation_id: many unknown fields, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [], unexpected_fields: [a, b, c, d, e]}
+          - {observation_id: very long field name, record_count: 100, invalid_record_count: 0, known_fields: [id], missing_fields: [], unexpected_fields: [abcdefghijabcdefghijabcdefghijabcdefghijTHIS PART IS CUT]}
+          - {observation_id: one unreadable record, record_count: 100, invalid_record_count: 1, known_fields: [id], missing_fields: [], unexpected_fields: []}
+          - {observation_id: two warnings, record_count: 100, invalid_record_count: 1200, known_fields: [id], missing_fields: [], unexpected_fields: [sponsor]}
+          - {observation_id: fail beats warning, record_count: 100, invalid_record_count: 5, known_fields: [id], missing_fields: [{field: actor, missing_count: 100}], unexpected_fields: [sponsor]}
+          - {observation_id: zero records, record_count: 0, invalid_record_count: 0, known_fields: [id], missing_fields: [], unexpected_fields: []}
+          - {observation_id: nothing was readable, record_count: 0, invalid_record_count: 7, known_fields: [id], missing_fields: [], unexpected_fields: []}
+    expect:
+      format: csv
+      rows: |
+        observation_id,observed_value,result,detail
+        as expected,0,pass,"Every required field appeared, nothing unknown did, and every record could be read"
+        new fields are not checked,0,pass,Every required field appeared and every record could be read
+        gone from every record,1,fail,Required fields missing from every record: actor
+        gone from all but one,0,pass,"Every required field appeared, nothing unknown did, and every record could be read"
+        one unknown field,1,warn,Fields we did not expect: sponsor
+        many unknown fields,5,warn,"Fields we did not expect: a, b, c and 2 more"
+        very long field name,1,warn,Fields we did not expect: abcdefghijabcdefghijabcdefghijabcdefghij
+        one unreadable record,1,warn,1 record could not be read
+        two warnings,1201,warn,"Fields we did not expect: sponsor; 1,200 records could not be read"
+        fail beats warning,7,fail,Required fields missing from every record: actor
+        zero records,,not_measured,There were no records to check
+        nothing was readable,7,warn,7 records could not be read

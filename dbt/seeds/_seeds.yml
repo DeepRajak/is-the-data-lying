@@ -1,0 +1,7 @@
+# Describes checks.csv, the list of the seven checks.
+seeds:
+  - name: checks
+    description: The seven checks, in the order they are shown and in order of importance.
+    columns:
+      - name: check_name
+        data_tests: [unique, not_null]

@@ -1,0 +1,26 @@
+# dbt turns raw observations into check results, statuses and incidents.
+# Run it with "uv run data-monitor transform", which passes in the build folder and the time.
+name: data_monitor
+version: "1.0.0"
+profile: data_monitor
+
+model-paths: [models]
+macro-paths: [macros]
+seed-paths: [seeds]
+test-paths: [tests]
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  data_monitor:
+    staging:
+      +materialized: view
+    intermediate:
+      +materialized: view
+    marts:
+      +materialized: table
+
+# A failed test stops the build, and a stopped build is never published.
+data_tests:
+  +severity: error

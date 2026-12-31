@@ -1,0 +1,56 @@
+# The Python package, its dependencies, and the settings of pytest and ruff.
+[project]
+name = "data-monitor"
+version = "0.1.0"
+description = "Is the Data Lying? A live reliability monitor for public data feeds."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "DeepRajak" }]
+keywords = ["data-engineering", "data-quality", "data-observability", "dbt", "duckdb", "aws"]
+requires-python = ">=3.12,<3.13"
+dependencies = [
+  "boto3>=1.40",
+  "dbt-core>=1.10,<2",
+  "dbt-duckdb>=1.10,<2",
+  "duckdb>=1.4",
+  "httpx>=0.28",
+  "jsonschema>=4.23",
+  "pyyaml>=6.0",
+]
+
+[project.urls]
+Repository = "https://github.com/DeepRajak/is-the-data-lying"
+Issues = "https://github.com/DeepRajak/is-the-data-lying/issues"
+
+[project.scripts]
+data-monitor = "data_monitor.cli:main"
+
+[dependency-groups]
+dev = ["moto[s3]>=5.1", "pytest>=8", "ruff>=0.9"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/data_monitor"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["live: calls the real public feeds (deselected by default)"]
+addopts = "-m 'not live'"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+# D1: every module, class and function says what it is for.
+select = ["E", "F", "I", "B", "UP", "SIM", "D1"]
+# Magic methods need no words, and what __init__ takes is explained by its class.
+ignore = ["D105", "D107"]
+
+[tool.ruff.lint.per-file-ignores]
+# The name of a test is a sentence that says what must hold, so only the files are described.
+"tests/**" = ["D101", "D102", "D103"]

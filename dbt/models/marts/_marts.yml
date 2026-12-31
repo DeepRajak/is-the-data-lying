@@ -1,0 +1,241 @@
+# The tables that the page is built from: what each column means, and what must hold for it.
+# tests/test_dbt_build.py fails if a column has no description here.
+models:
+  - name: fct_observations
+    description: One row per feed and hour, holding what our checker measured.
+    columns:
+      - name: observation_id
+        description: "<feed_id>|<hour>. Two files with the same key stop the build."
+        data_tests: [unique, not_null]
+      - name: feed_id
+        description: The feed, as named in contracts/feeds.yml.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_contracts')
+                field: feed_id
+      - name: hour
+        description: The UTC hour that was checked.
+        data_tests: [not_null]
+      - name: observed_at
+        description: When our checker looked.
+        data_tests: [not_null]
+      - name: mode
+        description: live for the newest hour of a run, backfill for an older one.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [live, backfill]
+      - name: fetch_status
+        description: ok, or why there is nothing to count - missing, unreachable or invalid.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [ok, missing, unreachable, invalid]
+      - name: attempts
+        description: How many tries it took.
+        data_tests: [not_null]
+      # A successful read without its counts would be scored as "not measured" and look healthy
+      - name: record_count
+        description: Readable records in the window, repeats included.
+        data_tests:
+          - not_null:
+              config:
+                where: fetch_status = 'ok'
+      - name: invalid_record_count
+        description: Records that could not be read.
+        data_tests:
+          - not_null:
+              config:
+                where: fetch_status = 'ok'
+      - name: duplicate_count
+        description: Records whose id had been seen before in the window.
+        data_tests:
+          - not_null:
+              config:
+                where: fetch_status = 'ok'
+      - name: records_missing_required
+        description: Records lacking at least one required field.
+        data_tests:
+          - not_null:
+              config:
+                where: fetch_status = 'ok'
+      - name: missing_fields
+        description: Each required field that was missing, with the number of records it was missing from.
+        data_tests: [not_null]
+      - name: unexpected_fields
+        description: Fields the contract does not know.
+        data_tests: [not_null]
+      - name: category_counts
+        description: Each kind of record, with its count.
+        data_tests: [not_null]
+      - name: window_start
+        description: Start of the period that was counted.
+      - name: window_end
+        description: End of the period that was counted.
+      - name: http_status
+        description: The last HTTP status we got. Null if there was no answer.
+      - name: error
+        description: What went wrong, in our own words. Null when nothing did.
+      - name: bytes_read
+        description: How much was downloaded.
+      - name: source_published_at
+        description: When the feed says it published the data. Null if it does not say.
+      - name: delay_seconds
+        description: How far behind the data was. Null when that cannot be measured, as in most backfills.
+
+  - name: fct_check_results
+    description: One row per observation and check, always all seven.
+    columns:
+      - name: check_result_id
+        description: "<feed_id>|<hour>|<check_name>"
+        data_tests: [unique, not_null]
+      - name: observation_id
+        description: The observation that was judged.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_observations')
+                field: observation_id
+      - name: check_name
+        description: The check, as named in dbt/seeds/checks.csv.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [availability, freshness, volume, categories, completeness, duplicates, schema]
+      - name: observed_value
+        description: >
+          The number that was judged. availability: 1 if we could read the feed, else 0. freshness:
+          seconds behind. volume: count divided by baseline. categories: expected kinds that were
+          absent. completeness and duplicates: share of records. schema: problems found. Null when
+          the check was not measured.
+      - name: warn_below
+        description: Limits are null when the contract does not set them or the check has none.
+      - name: result
+        description: A fail makes the hour broken. A warn makes it suspicious.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [pass, warn, fail, not_measured]
+      - name: detail
+        description: The sentence shown on the public page.
+        data_tests: [not_null]
+      - name: feed_id
+        description: The feed, as named in contracts/feeds.yml.
+      - name: hour
+        description: The UTC hour that was checked.
+      - name: check_label
+        description: The name of the check on the public page.
+      - name: check_order
+        description: Position on the page, which is also the order of importance.
+      - name: fail_below
+        description: See warn_below.
+      - name: warn_above
+        description: See warn_below.
+      - name: fail_above
+        description: See warn_below.
+
+  - name: fct_hour_status
+    description: One row per feed and hour, with the seven results boiled down to one status.
+    columns:
+      - name: observation_id
+        description: The observation that was judged.
+        data_tests:
+          - unique
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('fct_observations')
+                field: observation_id
+      - name: status
+        description: broken if any check failed, else suspicious if any warned, else healthy.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [healthy, suspicious, broken]
+      - name: main_problem
+        description: The details of the first two fails, or else warnings. Null when there are none.
+      - name: feed_id
+        description: The feed, as named in contracts/feeds.yml.
+      - name: hour
+        description: The UTC hour that was checked.
+      - name: checks_passed
+        description: How many of the seven checks passed.
+      - name: checks_not_measured
+        description: How many of the seven checks could not be made.
+      - name: failed_checks
+        description: Names of the checks that failed, the most important first.
+
+  - name: fct_incidents
+    description: One row per run of two or more broken hours in a row, among the hours we checked.
+    columns:
+      - name: incident_id
+        description: "<feed_id>|<started_at>"
+        data_tests: [unique, not_null]
+      - name: feed_id
+        description: The feed, as named in contracts/feeds.yml.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_feed_status')
+                field: feed_id
+      - name: ended_at
+        description: The first later hour that was not broken. Null while the incident is open.
+      - name: started_before_history
+        description: >
+          True when the first broken hour is also the oldest hour we have, so the real start may be
+          earlier.
+      - name: hours_broken
+        description: Broken hours that we checked. Hours we did not check are not counted.
+      - name: started_at
+        description: The first broken hour.
+      - name: failed_checks
+        description: Every check that failed at some point during the incident.
+
+  - name: dim_feed_status
+    description: One row per feed in the contract, with its status at the time of the run.
+    columns:
+      - name: feed_id
+        description: The feed, as named in contracts/feeds.yml.
+        data_tests: [unique, not_null]
+      - name: status
+        description: The status of the newest hour, or unknown if that hour is missing or too old.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [healthy, suspicious, broken, unknown]
+      - name: summary
+        description: One sentence for the public page.
+        data_tests: [not_null]
+      - name: last_checked_at
+        description: When our checker looked at last_hour.
+      - name: judged_at
+        description: The run time that the status was worked out for.
+      - name: feed_order
+        description: Position in the contract.
+      - name: feed_name
+        description: The name on the public page.
+      - name: description
+        description: What the feed is, in one or two sentences.
+      - name: homepage
+        description: Where to read more about the feed.
+      - name: unit
+        description: "What one count means, such as \"events per hour\"."
+      - name: observation_id
+        description: The newest observation. Null if there is none.
+      - name: last_hour
+        description: The newest hour that was checked. Null if there is none.
+      - name: record_count
+        description: Records counted in last_hour.
+      - name: baseline_count
+        description: The usual count. Null if it has not been measured.
+      - name: baseline_note
+        description: How the usual count was measured.
+      - name: volume_ratio
+        description: record_count divided by baseline_count.

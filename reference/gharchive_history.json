@@ -1,0 +1,271 @@
+{
+  "version": 1,
+  "sampled_at": "2026-12-31T10:14:43Z",
+  "samples": [
+    {
+      "hour": "2025-12-31T15:00:00Z",
+      "record_count": 149397,
+      "push_count": 103961
+    },
+    {
+      "hour": "2026-01-07T15:00:00Z",
+      "record_count": 148352,
+      "push_count": 99713
+    },
+    {
+      "hour": "2026-01-14T15:00:00Z",
+      "record_count": 145914,
+      "push_count": 102440
+    },
+    {
+      "hour": "2026-01-21T15:00:00Z",
+      "record_count": 139414,
+      "push_count": 95065
+    },
+    {
+      "hour": "2026-01-28T15:00:00Z",
+      "record_count": 147646,
+      "push_count": 107061
+    },
+    {
+      "hour": "2026-02-04T15:00:00Z",
+      "record_count": 146840,
+      "push_count": 108274
+    },
+    {
+      "hour": "2026-02-11T15:00:00Z",
+      "record_count": 132733,
+      "push_count": 89132
+    },
+    {
+      "hour": "2026-02-18T15:00:00Z",
+      "record_count": 144240,
+      "push_count": 97698
+    },
+    {
+      "hour": "2026-02-25T15:00:00Z",
+      "record_count": 131979,
+      "push_count": 84201
+    },
+    {
+      "hour": "2026-03-04T15:00:00Z",
+      "record_count": 158509,
+      "push_count": 119200
+    },
+    {
+      "hour": "2026-03-11T15:00:00Z",
+      "record_count": 157644,
+      "push_count": 125481
+    },
+    {
+      "hour": "2026-03-18T15:00:00Z",
+      "record_count": 151694,
+      "push_count": 121145
+    },
+    {
+      "hour": "2026-03-25T15:00:00Z",
+      "record_count": 156910,
+      "push_count": 123250
+    },
+    {
+      "hour": "2026-04-01T15:00:00Z",
+      "record_count": 154952,
+      "push_count": 116904
+    },
+    {
+      "hour": "2026-04-08T15:00:00Z",
+      "record_count": 155073,
+      "push_count": 116986
+    },
+    {
+      "hour": "2026-04-15T15:00:00Z",
+      "record_count": 158392,
+      "push_count": 127635
+    },
+    {
+      "hour": "2026-04-22T15:00:00Z",
+      "record_count": 159637,
+      "push_count": 131350
+    },
+    {
+      "hour": "2026-04-29T15:00:00Z",
+      "record_count": 154587,
+      "push_count": 107922
+    },
+    {
+      "hour": "2026-05-06T15:00:00Z",
+      "record_count": 152894,
+      "push_count": 118786
+    },
+    {
+      "hour": "2026-05-13T15:00:00Z",
+      "record_count": 138045,
+      "push_count": 112261
+    },
+    {
+      "hour": "2026-05-20T15:00:00Z",
+      "record_count": 154673,
+      "push_count": 130259
+    },
+    {
+      "hour": "2026-05-27T15:00:00Z",
+      "record_count": 151510,
+      "push_count": 127962
+    },
+    {
+      "hour": "2026-06-03T15:00:00Z",
+      "record_count": 111549,
+      "push_count": 93943
+    },
+    {
+      "hour": "2026-06-10T15:00:00Z",
+      "record_count": 128223,
+      "push_count": 109425
+    },
+    {
+      "hour": "2026-06-17T15:00:00Z",
+      "record_count": 158424,
+      "push_count": 139612
+    },
+    {
+      "hour": "2026-06-24T15:00:00Z",
+      "record_count": 161240,
+      "push_count": 138099
+    },
+    {
+      "hour": "2026-07-01T15:00:00Z",
+      "record_count": 160056,
+      "push_count": 133595
+    },
+    {
+      "hour": "2026-07-08T15:00:00Z",
+      "record_count": 167850,
+      "push_count": 149265
+    },
+    {
+      "hour": "2026-07-15T15:00:00Z",
+      "record_count": 165161,
+      "push_count": 147065
+    },
+    {
+      "hour": "2026-07-22T15:00:00Z",
+      "record_count": 162867,
+      "push_count": 153552
+    },
+    {
+      "hour": "2026-07-29T15:00:00Z",
+      "record_count": 160280,
+      "push_count": 151608
+    },
+    {
+      "hour": "2026-08-05T15:00:00Z",
+      "record_count": 92633,
+      "push_count": 88604
+    },
+    {
+      "hour": "2026-08-12T15:00:00Z",
+      "record_count": 156367,
+      "push_count": 142446
+    },
+    {
+      "hour": "2026-08-19T15:00:00Z",
+      "record_count": 898,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-08-26T15:00:00Z",
+      "record_count": 84693,
+      "push_count": 81054
+    },
+    {
+      "hour": "2026-09-02T15:00:00Z",
+      "record_count": 1797,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-09-09T15:00:00Z",
+      "record_count": 7414,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-09-16T15:00:00Z",
+      "record_count": 62583,
+      "push_count": 40601
+    },
+    {
+      "hour": "2026-09-23T15:00:00Z",
+      "record_count": 94035,
+      "push_count": 73879
+    },
+    {
+      "hour": "2026-09-30T15:00:00Z",
+      "record_count": 56625,
+      "push_count": 30473
+    },
+    {
+      "hour": "2026-10-07T15:00:00Z",
+      "record_count": 6219,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-10-14T15:00:00Z",
+      "record_count": 55989,
+      "push_count": 43175
+    },
+    {
+      "hour": "2026-10-21T15:00:00Z",
+      "record_count": 61207,
+      "push_count": 47285
+    },
+    {
+      "hour": "2026-10-28T15:00:00Z",
+      "record_count": 3004,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-11-04T15:00:00Z",
+      "record_count": 4297,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-11-11T15:00:00Z",
+      "record_count": 5409,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-11-18T15:00:00Z",
+      "record_count": 4500,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-11-25T15:00:00Z",
+      "record_count": 4054,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-12-02T15:00:00Z",
+      "record_count": 5805,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-12-09T15:00:00Z",
+      "record_count": 3114,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-12-16T15:00:00Z",
+      "record_count": 4364,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-12-23T15:00:00Z",
+      "record_count": 4023,
+      "push_count": 0
+    },
+    {
+      "hour": "2026-12-30T15:00:00Z",
+      "record_count": 2638,
+      "push_count": 0
+    }
+  ]
+}
