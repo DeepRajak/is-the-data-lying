@@ -12,6 +12,7 @@ from moto import mock_aws
 
 from data_monitor.config import MonitorError
 from data_monitor.storage import (
+    MAX_REQUESTS,
     LocalStorage,
     S3Storage,
     StorageError,
@@ -124,7 +125,7 @@ def test_s3_objects_are_stored_under_the_prefix(s3):
 
 def test_s3_listing_follows_every_page(s3):
     # S3 returns at most 1,000 keys per answer. Two weeks of observations is more than that.
-    storage = S3Storage("test-bucket", client=s3)
+    storage = S3Storage("test-bucket", client=s3, capped=False)
     for number in range(1005):
         storage.write(f"raw/{number:04}.json", b"{}")
     assert len(storage.list_keys("raw")) == 1005
@@ -151,6 +152,34 @@ def test_an_s3_problem_is_never_read_as_nothing_there(code, status):
 def test_an_s3_listing_error_is_not_an_empty_list(s3):
     with pytest.raises(StorageError, match="NoSuchBucket"):
         S3Storage("no-such-bucket", client=s3).list_keys("raw")
+
+
+@pytest.mark.parametrize(
+    "kind, request_once",
+    [
+        ("read", lambda storage: storage.read(KEY)),
+        ("write", lambda storage: storage.write(KEY, b"{}")),
+        ("list", lambda storage: storage.list_keys("raw")),
+    ],
+)
+def test_a_runaway_loop_is_stopped_before_it_costs_much(s3, monkeypatch, kind, request_once):
+    monkeypatch.setitem(MAX_REQUESTS, kind, 3)
+    capped = S3Storage("test-bucket", client=s3)
+    for _ in range(3):
+        request_once(capped)
+    with pytest.raises(StorageError, match="Stopped after 3"):
+        request_once(capped)
+
+    by_hand = S3Storage("test-bucket", client=s3, capped=False)
+    for _ in range(5):
+        request_once(by_hand)
+
+
+def test_even_a_month_of_runaway_runs_stays_cheap():
+    """At us-east-1 prices, with two runs an hour. A run opens one store to collect, one to pull."""
+    price = {"read": 0.0000004, "list": 0.000005, "write": 0.000005}
+    worst_run = 2 * sum(MAX_REQUESTS[kind] * price[kind] for kind in price)
+    assert worst_run * 2 * 24 * 31 < 6
 
 
 # --- Addresses and keys ---

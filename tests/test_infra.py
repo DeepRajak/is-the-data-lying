@@ -181,6 +181,7 @@ def test_workflows_start_and_reach_only_as_planned():
     assert own == {
         "Put the page on GitHub Pages": {"pages": "write", "id-token": "write"},
         "Keep the schedule switched on": {"actions": "write"},
+        "See if this hour is still to do": {"actions": "read"},
     }
     # The job with that right runs one fixed command and nothing from this repository.
     [step] = monitor["jobs"]["keep-alive"]["steps"]
@@ -191,11 +192,23 @@ def test_workflows_start_and_reach_only_as_planned():
 def test_the_monitor_runs_at_a_sensible_time_and_is_never_cut_short():
     monitor = yaml.safe_load(MONITOR)
     [schedule] = triggers(monitor)["schedule"]
-    minute, *rest = schedule["cron"].split()
+    minutes, *rest = schedule["cron"].split()
     assert rest == ["*"] * 4
-    assert 10 <= int(minute) <= 50  # after GH Archive's file, and away from the start of the hour
+    # Two starts at most, after GH Archive's file and away from the start of the hour
+    assert len(minutes.split(",")) <= 2
+    assert all(10 <= int(minute) <= 50 for minute in minutes.split(","))
     assert monitor["concurrency"]["cancel-in-progress"] is False
     assert monitor["jobs"]["run"]["timeout-minutes"] < 60  # the AWS credentials last an hour
+
+
+def test_the_spare_start_does_nothing_if_the_hour_is_done():
+    """And if that cannot be found out, the monitor runs."""
+    jobs = yaml.safe_load(MONITOR)["jobs"]
+    condition = jobs["run"]["if"]
+    assert jobs["run"]["needs"] == "due"
+    assert condition.startswith("!cancelled() && needs.due.outputs.needed != 'no'")
+    [step] = jobs["due"]["steps"]
+    assert step["run"].index("needed=yes") < step["run"].index("needed=no")
 
 
 def test_actions_are_pinned_to_a_commit():

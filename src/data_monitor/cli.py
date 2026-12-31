@@ -145,7 +145,7 @@ def collect_step(
     hours: int = DEFAULT_HOURS,
 ) -> list[str]:
     """Step 1: check the feeds and store what was measured. Returns the problems of our own."""
-    storage = open_storage(settings.storage)
+    storage = open_storage(settings.storage, capped=hours <= DEFAULT_HOURS)
     feed_ids = judgeable_feeds(permitted_feeds(feed_ids, settings))
     with make_client(settings.contact) as client:
         outcomes = collect(storage, client, contracts_by_feed(), feed_ids=feed_ids, hours=hours)
@@ -200,7 +200,8 @@ def judgeable_feeds(feed_ids: list[str]) -> list[str]:
 
 def pull_step(settings: Settings, rebuild: bool = False) -> list[str]:
     """Step 2: copy the measurements to the build folder. Returns the files we had to leave out."""
-    return pull(open_storage(settings.storage), BUILD_DIR, utc_now(), rebuild).problems
+    storage = open_storage(settings.storage, capped=not rebuild)
+    return pull(storage, BUILD_DIR, utc_now(), rebuild).problems
 
 
 def export_step(as_of: datetime) -> None:

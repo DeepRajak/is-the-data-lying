@@ -6,7 +6,9 @@ on:
   schedule:
     # GH Archive publishes about 5 minutes past the hour, so by minute 17 its newest file is there.
     # GitHub's own queue is longest at the start of the hour, which is another reason to wait.
-    - cron: "17 * * * *"
+    # GitHub also drops planned runs without saying so. The second start is a spare: the job "due"
+    # ends it at once if this hour already has its page.
+    - cron: "17,47 * * * *"
   workflow_dispatch: # adds a "Run workflow" button
 
 permissions:
@@ -19,11 +21,39 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  due:
+    name: See if this hour is still to do
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read # to see when the last page was made
+    outputs:
+      needed: ${{ steps.look.outputs.needed }}
+    steps:
+      # Every page leaves a file called "github-pages" behind. Before minute 6 the newest archive
+      # file may not have been there yet, so a page from then does not count. If the question gets
+      # no answer, the monitor runs: once too often is better than not at all.
+      - id: look
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          needed=yes
+          if [ "$GITHUB_EVENT_NAME" = "schedule" ]; then
+            newest=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=github-pages&per_page=1" \
+              --jq '.artifacts[0].created_at // ""') || newest=""
+            echo "Newest page: ${newest:-none found}"
+            if [[ "$newest" > "$(date -u +%Y-%m-%dT%H:06)" ]]; then needed=no; fi
+          fi
+          echo "needed=$needed" | tee -a "$GITHUB_OUTPUT"
+
   run:
     name: Check the feeds and publish the page
+    needs: due
     # A fork does not get this repository's variables, so there the job is skipped. AWS accepts
     # only the main branch, so on any other branch it would fail.
-    if: github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
+    if: >-
+      !cancelled() && needs.due.outputs.needed != 'no'
+      && github.ref == 'refs/heads/main' && vars.AWS_ROLE_ARN != ''
     runs-on: ubuntu-24.04
     # With every feed stalling, the retries alone take about half an hour. The AWS credentials
     # last one hour, so the job has to end before that.

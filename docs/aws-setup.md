@@ -36,6 +36,12 @@ in one file per month, so a run only reads those and the small files of the last
 | Visitors | 1 TB and 10 million requests a month are free | 0 |
 | **Total** | | **about 0.22** |
 
+**If something goes wrong.** Three things keep a bug from running up a bill. A run stops itself when
+it sends far more requests than it ever needs (`MAX_REQUESTS` in `storage.py`): even if every run of a
+month did that, twice an hour, it would cost less than 6 US dollars. GitHub ends a run after 45
+minutes. And the job may only read, list and write files in one bucket, so it cannot start anything
+that costs money by the hour.
+
 These are the prices for `us-east-1`. In the other regions this guide mentions, the same arithmetic
 gives much the same. Sources: [S3 prices](https://aws.amazon.com/s3/pricing/),
 [CloudFront prices](https://aws.amazon.com/cloudfront/pricing/pay-as-you-go/),
@@ -275,7 +281,8 @@ Look again a few hours later to see that runs also start on their own.
 
 ## What to expect from the schedule
 
-The job is planned for minute 17 of every hour.
+The job is planned for minute 17 of every hour, with a spare start at minute 47 that does nothing if
+the hour is already done.
 [GitHub does not promise that](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule):
 
 - Runs can start late, and at busy times some are dropped. The next run fills in what was missed,
