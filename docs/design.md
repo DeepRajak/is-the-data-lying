@@ -31,7 +31,7 @@ dbt + DuckDB    clean -> score 7 checks -> feed status -> incidents, all tested
 status.json     validated against a schema
    | publish
    v
-static page     S3 + CloudFront; stays up when the pipeline is down
+static page     S3 + CloudFront, or GitHub Pages; stays up when the pipeline is down
 ```
 
 GitHub Actions runs this every hour. Nothing is always on, so there is nothing to patch and very little to pay for.

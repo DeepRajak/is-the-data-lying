@@ -30,6 +30,7 @@ jobs:
     timeout-minutes: 45
     env:
       AWS_REGION: ${{ vars.AWS_REGION }}
+      DATA_MONITOR_HOST: ${{ vars.DATA_MONITOR_HOST }}
       DATA_MONITOR_STORAGE: ${{ vars.DATA_MONITOR_STORAGE }}
       DATA_MONITOR_SITE_BUCKET: ${{ vars.DATA_MONITOR_SITE_BUCKET }}
       DATA_MONITOR_DISTRIBUTION_ID: ${{ vars.DATA_MONITOR_DISTRIBUTION_ID }}
@@ -40,8 +41,11 @@ jobs:
       - name: Stop if a repository variable is missing
         run: |
           missing=0
-          for name in AWS_REGION DATA_MONITOR_STORAGE DATA_MONITOR_SITE_BUCKET \
-                      DATA_MONITOR_DISTRIBUTION_ID DATA_MONITOR_CONTACT; do
+          needed="AWS_REGION DATA_MONITOR_STORAGE DATA_MONITOR_CONTACT DATA_MONITOR_HOST"
+          if [ "$DATA_MONITOR_HOST" != "github-pages" ]; then
+            needed="$needed DATA_MONITOR_SITE_BUCKET DATA_MONITOR_DISTRIBUTION_ID"
+          fi
+          for name in $needed; do
             if [ -z "${!name}" ]; then
               echo "::error::The repository variable $name is missing. See docs/aws-setup.md."
               missing=1
@@ -70,3 +74,27 @@ jobs:
 
       - name: Collect, check and publish
         run: uv run --no-sync data-monitor run
+
+      - name: Hand the page to GitHub Pages
+        if: vars.DATA_MONITOR_HOST == 'github-pages'
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: build/site
+
+  # Only when GitHub serves the page instead of AWS. This job cannot get into AWS: it runs in an
+  # environment, which changes what its signed note says, and the AWS role does not accept that.
+  pages:
+    name: Put the page on GitHub Pages
+    needs: run
+    if: vars.DATA_MONITOR_HOST == 'github-pages'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write # proves to GitHub Pages which run the page comes from
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

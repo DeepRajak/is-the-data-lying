@@ -9,5 +9,6 @@ budget_email         = "REPLACE with your email address"
 # Optional. These are the defaults: remove the # to change one.
 # budget_limit_usd            = 5
 # create_github_oidc_provider = true
+# use_cloudfront              = true
 # aws_region                  = "us-east-1"
 # project_name                = "data-monitor"

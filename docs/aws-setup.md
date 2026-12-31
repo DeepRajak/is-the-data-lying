@@ -173,6 +173,12 @@ aws iam list-open-id-connect-providers
 If the list contains `token.actions.githubusercontent.com`, set `create_github_oidc_provider` to
 `false`. Do not change it later: Terraform would then remove or duplicate the provider.
 
+**If AWS will not give you CloudFront yet.** Some new accounts must be verified first, which can take
+days. Add `use_cloudfront = false` to `terraform.tfvars`, and GitHub Pages serves the page for free
+in the meantime. The measurements are still kept on AWS. Then, on GitHub, open **Settings** >
+**Pages** and set **Source** to **GitHub Actions**. To move to CloudFront later, change the value to
+`true`, then repeat steps 4 to 6.
+
 ## Step 4: Create everything
 
 Still in `infra`:
@@ -197,21 +203,22 @@ terraform output github_actions_variables
 ```
 
 On GitHub, open the repository's **Settings** > **Secrets and variables** > **Actions** >
-**Variables** tab. Add all six with **New repository variable**, without the quotation marks:
+**Variables** tab. Add all of them with **New repository variable**, without the quotation marks:
 
 | Variable | What it is |
 | --- | --- |
 | `AWS_REGION` | Region of the buckets |
 | `AWS_ROLE_ARN` | The role GitHub may use. Without it the hourly job is skipped. |
 | `DATA_MONITOR_STORAGE` | Where measurements are kept, as `s3://...` |
-| `DATA_MONITOR_SITE_BUCKET` | Bucket of the page |
-| `DATA_MONITOR_DISTRIBUTION_ID` | The CloudFront distribution |
+| `DATA_MONITOR_HOST` | Who serves the page: `aws` or `github-pages` |
+| `DATA_MONITOR_SITE_BUCKET` | Bucket of the page. Not used with GitHub Pages. |
+| `DATA_MONITOR_DISTRIBUTION_ID` | The CloudFront distribution. Not used with GitHub Pages. |
 | `DATA_MONITOR_CONTACT` | The repository's address, which contains your GitHub name. It is sent to the feeds, because [Wikimedia requires automated clients to give a contact](https://foundation.wikimedia.org/wiki/Policy:Wikimedia_Foundation_User-Agent_Policy). |
 
 None of them is a secret, so they are variables and not secrets. They do contain your AWS account
 number, which appears in the logs of a public repository. It gives nobody access.
 
-With the GitHub command line you can set all six at once:
+With the GitHub command line you can set them all at once:
 
 ```powershell
 $values = terraform output -json github_actions_variables | ConvertFrom-Json
@@ -358,7 +365,7 @@ ignore them.
 | The Monitor run is skipped | `AWS_ROLE_ARN` is missing, or the run was started on a branch other than `main`. |
 | "The repository variable ... is missing" | Add that variable (step 5). |
 | "Not authorized to perform sts:AssumeRoleWithWebIdentity" | The name, capitals or numbers from step 2 do not match, or the repository was renamed. Correct `terraform.tfvars` and apply again. A repository created before 15 July 2026 must first switch on [immutable subject claims](https://docs.github.com/en/actions/reference/security/oidc#immutable-subject-claims). |
-| "Your account must be verified before you can add ... CloudFront resources" | This happens on some new AWS accounts. Open a case with AWS Support, include the full message, and apply again once they have answered. |
+| "Your account must be verified before you can add ... CloudFront resources" | This happens on some new AWS accounts. Open a case with AWS Support, include the full message, and apply again once they have answered. Until then you can use GitHub Pages (step 3). |
 | "EntityAlreadyExists" for the GitHub provider | Set `create_github_oidc_provider` to `false` (step 3). |
 | "AccessDenied" while creating a bucket | On a "new" account, `aws_region` must be your project's region (step 1). |
 | "ExpiredToken" or "session has expired" | Run `aws login --profile signin` again. |
@@ -369,6 +376,8 @@ ignore them.
 
 ## Known limits
 
+- GitHub Pages does not let a project choose its own headers. The page brings its main security
+  rules along itself, but the rule that no other site may show it in a frame only works on CloudFront.
 - The budget only warns. AWS does not stop anything, cost figures lag behind by hours, and forecast
   alerts need [about five weeks of history](https://docs.aws.amazon.com/cost-management/latest/userguide/budgets-best-practices.html).
 - With the free `cloudfront.net` address, CloudFront still accepts old TLS versions. Requiring TLS

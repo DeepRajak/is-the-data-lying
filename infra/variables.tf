@@ -57,6 +57,12 @@ variable "create_github_oidc_provider" {
   default     = true
 }
 
+variable "use_cloudfront" {
+  description = "Whether AWS serves the page. Set this to false to use GitHub Pages instead, for example while AWS still has to verify a new account for CloudFront. The measurements are kept on AWS either way."
+  type        = bool
+  default     = true
+}
+
 variable "aws_region" {
   description = "Region of the two buckets. CloudFront, IAM and budgets do not belong to a region."
   type        = string

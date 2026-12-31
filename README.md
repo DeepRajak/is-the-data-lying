@@ -17,7 +17,7 @@ This project watches well-known open data feeds and shows, on one public page, w
 
 *The page on 31 December 2026, built from live data on a laptop.*
 
-**Built with** Python, dbt, DuckDB, Amazon S3 and CloudFront, Terraform, and GitHub Actions.
+**Built with** Python, dbt, DuckDB, Amazon S3, Terraform and GitHub Actions.
 
 **Contents:** [What it found](#what-it-found-first) · [The feeds and checks](#the-feeds-and-the-checks) · [How it works](#how-it-works) · [Decisions](#decisions-worth-asking-me-about) · [Run it yourself](#run-it-yourself) · [Project layout](#project-layout) · [Known limits](#known-limits)
 
@@ -72,7 +72,7 @@ flowchart LR
     feeds["3 public feeds"] -->|collect| raw[("Raw store<br/>Amazon S3")]
     raw -->|pull| dbt["dbt + DuckDB<br/>7 checks, incidents, tests"]
     dbt -->|"export, only if<br/>every test passed"| status["status.json"]
-    status -->|publish| page["Public page<br/>S3 + CloudFront"]
+    status -->|publish| page["Public page"]
 ```
 
 1. **Collect.** Python reads each feed and stores one small JSON file of counts and timings per feed per hour.
@@ -81,7 +81,9 @@ flowchart LR
 4. **Export.** The results become one `status.json`, which must match its [schema](schemas/status.schema.json).
 5. **Publish.** The page and its data are uploaded. If any earlier step fails, the old page stays up.
 
-GitHub Actions is set up to run this every hour, and Terraform describes everything on AWS. On a laptop, a folder takes the place of S3.
+GitHub Actions runs this every hour, and Terraform describes everything on AWS. On a laptop, a folder takes the place of S3.
+
+The page is meant to be served from S3 through CloudFront. AWS has to verify a new account before it may use CloudFront, so for now GitHub Pages serves it. One Terraform setting, `use_cloudfront`, switches between the two.
 
 ## Decisions worth asking me about
 

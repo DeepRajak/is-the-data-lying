@@ -87,16 +87,25 @@ data "aws_iam_policy_document" "github_permissions" {
     resources = ["${aws_s3_bucket.data.arn}/raw/*"]
   }
 
-  statement {
-    sid       = "UploadPage"
-    actions   = ["s3:PutObject"]
-    resources = ["${aws_s3_bucket.site.arn}/*"]
+  # The last two are only needed while AWS serves the page.
+  dynamic "statement" {
+    for_each = aws_cloudfront_distribution.site
+
+    content {
+      sid       = "UploadPage"
+      actions   = ["s3:PutObject"]
+      resources = ["${aws_s3_bucket.site.arn}/*"]
+    }
   }
 
-  statement {
-    sid       = "RefreshPage"
-    actions   = ["cloudfront:CreateInvalidation"]
-    resources = [aws_cloudfront_distribution.site.arn]
+  dynamic "statement" {
+    for_each = aws_cloudfront_distribution.site
+
+    content {
+      sid       = "RefreshPage"
+      actions   = ["cloudfront:CreateInvalidation"]
+      resources = [statement.value.arn]
+    }
   }
 }
 

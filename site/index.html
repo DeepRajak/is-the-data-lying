@@ -76,7 +76,7 @@
           <p>Every hour a small program reads each feed and notes a few measurements: how many records came, how late they were, which kinds were present and which fields were empty. It keeps those measurements, never the records themselves.</p>
           <p>Each hour is then compared with what is usual for that feed. The usual amount is a fixed number, measured once and saved. A moving average would drift down with a failing feed and end up calling it normal.</p>
           <p>New results replace the old ones only if the monitor passes its own tests. If it stops working, the last good results stay here and the page says they are old.</p>
-          <p>It is built with Python, dbt and DuckDB. GitHub Actions runs it, and the page is served from Amazon S3 and CloudFront.</p>
+          <p>It is built with Python, dbt and DuckDB. GitHub Actions runs it, and Amazon S3 keeps the measurements.</p>
           <h3>What it cannot tell you</h3>
           <ul>
             <li>Why something changed. It only shows that it did.</li>

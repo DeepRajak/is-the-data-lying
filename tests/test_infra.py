@@ -78,7 +78,7 @@ def test_the_site_bucket_trusts_only_our_own_distribution():
     policy = block('data "aws_iam_policy_document" "site_bucket"')
     assert listed("actions", policy) == {"s3:GetObject"}
     assert '"AWS:SourceArn"' in policy
-    assert "[aws_cloudfront_distribution.site.arn]" in policy
+    assert "[aws_cloudfront_distribution.site[0].arn]" in policy
 
 
 def test_no_long_lived_aws_keys_anywhere():
@@ -131,11 +131,26 @@ def test_a_forgotten_placeholder_is_refused():
 
 
 def test_the_monitor_reads_exactly_the_variables_terraform_prints():
-    printed = set(re.findall(r"^    (\w+)\s*= ", block('output "github_actions_variables"'), re.M))
+    settings = TERRAFORM[TERRAFORM.index("  github_actions_variables = {") :]
+    printed = set(re.findall(r"^    (\w+)\s*= ", settings[: settings.index("\n  }")], re.M))
     assert set(re.findall(r"\bvars\.(\w+)", MONITOR)) == printed
     # A missing role skips the job. Any other missing variable must stop it with a message.
     checks = yaml.safe_load(MONITOR)["jobs"]["run"]["steps"][0]["run"]
     assert set(re.findall(r"\b[A-Z_]{6,}\b", checks)) == printed - {"AWS_ROLE_ARN"}
+
+
+def test_github_pages_gets_the_page_but_no_way_into_aws():
+    jobs = yaml.safe_load(MONITOR)["jobs"]
+    pages = jobs["pages"]
+    assert pages["needs"] == "run"  # so a failed check leaves the old page up
+    assert pages["permissions"] == {"pages": "write", "id-token": "write"}
+    # The environment replaces the branch in the note that AWS checks, so AWS refuses this job.
+    assert pages["environment"]["name"] == "github-pages"
+    assert not [step for step in pages["steps"] if "aws" in step["uses"]]
+
+    [hand_over] = [step for step in jobs["run"]["steps"] if "pages" in step.get("uses", "")]
+    assert hand_over["with"]["path"] == "build/site"
+    assert hand_over["if"] == pages["if"] == "vars.DATA_MONITOR_HOST == 'github-pages'"
 
 
 # ---------- Workflows ----------
@@ -158,7 +173,7 @@ def test_workflows_start_and_reach_only_as_planned():
     assert "refs/heads/main" in monitor["jobs"]["run"]["if"]
 
     jobs = [*ci["jobs"].values(), *monitor["jobs"].values()]
-    assert not [job for job in jobs if "permissions" in job]
+    assert [job["name"] for job in jobs if "permissions" in job] == ["Put the page on GitHub Pages"]
     assert all(job["timeout-minutes"] for job in jobs)
 
 

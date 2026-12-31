@@ -1,4 +1,6 @@
 # The public page. Its bucket is private too: visitors only ever talk to CloudFront.
+# With use_cloudfront = false the distribution is left out, the bucket stays empty, and GitHub Pages
+# serves the page.
 
 resource "aws_s3_bucket" "site" {
   bucket = "${var.project_name}-site-${data.aws_caller_identity.current.account_id}"
@@ -36,6 +38,8 @@ resource "aws_cloudfront_origin_access_control" "site" {
 }
 
 data "aws_iam_policy_document" "site_bucket" {
+  count = var.use_cloudfront ? 1 : 0
+
   statement {
     actions   = ["s3:GetObject"]
     resources = ["${aws_s3_bucket.site.arn}/*"]
@@ -49,14 +53,16 @@ data "aws_iam_policy_document" "site_bucket" {
     condition {
       test     = "StringEquals"
       variable = "AWS:SourceArn"
-      values   = [aws_cloudfront_distribution.site.arn]
+      values   = [aws_cloudfront_distribution.site[0].arn]
     }
   }
 }
 
 resource "aws_s3_bucket_policy" "site" {
+  count = var.use_cloudfront ? 1 : 0
+
   bucket = aws_s3_bucket.site.id
-  policy = data.aws_iam_policy_document.site_bucket.json
+  policy = data.aws_iam_policy_document.site_bucket[0].json
 }
 
 locals {
@@ -117,6 +123,8 @@ data "aws_cloudfront_cache_policy" "follow_file_headers" {
 }
 
 resource "aws_cloudfront_distribution" "site" {
+  count = var.use_cloudfront ? 1 : 0
+
   enabled             = true
   comment             = "${var.project_name}: public page"
   default_root_object = "index.html"
