@@ -16,8 +16,8 @@
     <meta name="twitter:card" content="summary_large_image">
     <link rel="canonical" href="https://deeprajak.github.io/is-the-data-lying/">
     <link rel="alternate" type="application/atom+xml" title="When a feed breaks, and when it works again" href="feed.xml">
-    <meta name="theme-color" content="#edf3e7" media="(prefers-color-scheme: light)">
-    <meta name="theme-color" content="#171d3d" media="(prefers-color-scheme: dark)">
+    <meta name="theme-color" content="#1b2350" media="(prefers-color-scheme: light)">
+    <meta name="theme-color" content="#0f1430" media="(prefers-color-scheme: dark)">
 
     <!-- SOURCE LINK: the public repository address. If content is empty, the "source code" link at
          the bottom of the page is hidden. -->
@@ -29,83 +29,103 @@
     <script type="module" src="app.js"></script>
   </head>
   <body>
-    <main>
+    <a class="skip" href="#main">Skip to the results</a>
+    <header class="band">
+      <div class="bar">
+        <h1><a href="#now"><img src="favicon.svg" alt="" width="28" height="28">Is the Data Lying?</a></h1>
+        <nav aria-label="Screens">
+          <a href="#now">Now</a>
+          <a href="#archive">The archive</a>
+          <a href="#incidents">Incidents</a>
+          <a href="#tests">Tests</a>
+          <a href="#about">About</a>
+        </nav>
+      </div>
       <div id="late" class="late" role="alert" hidden></div>
-
-      <header class="opening">
-        <h1>Is the Data Lying?</h1>
+      <div id="opening" class="opening">
         <div id="answer" role="status">
           <p class="verdict">Reading the latest results.</p>
         </div>
         <noscript><p class="rest">This page needs JavaScript to read the results, and it is switched off in this browser.</p></noscript>
-        <div class="row">
-          <p id="checked" class="checked"></p>
-          <p>Many apps and reports run on public data feeds, such as the stream of edits to Wikipedia. A feed can go wrong without stopping: it keeps arriving, but late or with records missing. This page checks well-known feeds every hour and says which ones look broken.</p>
-        </div>
-      </header>
+        <p id="checked" class="checked"></p>
+      </div>
+    </header>
 
-      <section id="story" class="row" aria-labelledby="story-title" hidden>
-        <div class="words">
-          <h2 id="story-title"></h2>
-          <p>GH Archive is a public record of activity on GitHub, where programmers store and share code. A push is someone uploading new code. Researchers count these events to study software.</p>
-          <div id="story-notes"></div>
-        </div>
-        <div id="story-chart" class="evidence"></div>
-      </section>
-
-      <section id="feeds" aria-labelledby="feeds-title" hidden>
-        <div class="row section-head">
-          <h2 id="feeds-title">The feeds, worst first</h2>
+    <main id="main">
+      <div id="now" class="view" data-title="">
+        <section id="feeds" aria-labelledby="feeds-title" hidden>
+          <h2 id="feeds-title" class="unseen">The feeds, worst first</h2>
+          <div id="feed-list" class="recorder"></div>
           <p class="key">
-            The line is the count for each hour. The marks under it are the result:
-            <span class="key-item"><i class="mark mark-healthy"></i> healthy,</span>
-            <span class="key-item"><i class="mark mark-suspicious"></i> suspicious,</span>
-            <span class="key-item"><i class="mark mark-broken"></i> broken.</span>
-            A gap means that we have no result for that hour.
+            <span class="key-item"><i class="line-usual"></i> Usual amount</span>
+            <span class="key-item"><i class="missing"></i> What is missing</span>
+            <span class="key-item"><i class="mark mark-healthy"></i> Healthy hour</span>
+            <span class="key-item"><i class="mark mark-suspicious"></i> Suspicious</span>
+            <span class="key-item"><i class="mark mark-broken"></i> Broken</span>
+            <span class="key-item">A gap means no result</span>
           </p>
-        </div>
-        <div id="feed-list"></div>
-      </section>
+        </section>
+        <section class="why" aria-labelledby="why-title">
+          <div class="words">
+            <h2 id="why-title">A feed can go wrong without stopping</h2>
+            <p>Many apps and reports run on public data feeds, such as the stream of edits to Wikipedia. When one fails, it often keeps arriving, but late or with records missing. Nothing crashes, and the numbers built on it are quietly wrong.</p>
+            <p>This page checks well-known feeds every hour and says which ones look broken.</p>
+            <p><a href="#about">How it works</a></p>
+          </div>
+          <div id="teaser" class="teaser" hidden></div>
+        </section>
+      </div>
 
-      <section id="incidents" class="row" aria-labelledby="incidents-title" hidden>
-        <div class="words">
-          <h2 id="incidents-title">Incidents</h2>
-          <p>An incident is a feed that stays broken for at least two checked hours in a row.</p>
-        </div>
-        <div id="incident-list" class="evidence"></div>
-      </section>
+      <div id="archive" class="view" data-title="The archive">
+        <section id="story" aria-labelledby="story-title" hidden>
+          <h2 id="story-title" class="title" tabindex="-1"></h2>
+          <p class="lead">GH Archive is a public record of activity on GitHub, where programmers store and share code. A push is someone uploading new code. Researchers count these events to study software.</p>
+          <div id="story-chart"></div>
+          <div class="row">
+            <div id="story-capture"></div>
+            <div id="story-notes" class="words about"></div>
+          </div>
+        </section>
+      </div>
 
-      <section id="proof" class="row" aria-labelledby="proof-title" hidden>
-        <div class="words">
-          <h2 id="proof-title">Who checks the checker?</h2>
-          <p id="proof-summary"></p>
-          <p>We took real healthy hours, broke them on purpose and let the monitor judge them. The table also shows what it does not notice.</p>
-          <p>The healthy samples were read days or months later, when every late record was in. Live data is harder to judge, so expect some false alarms there.</p>
-        </div>
-        <div id="proof-table" class="evidence"></div>
-      </section>
+      <div id="incidents" class="view" data-title="Incidents">
+        <section id="incidents-section" aria-labelledby="incidents-title" hidden>
+          <h2 id="incidents-title" class="title" tabindex="-1">Incidents</h2>
+          <p class="lead">An incident is a feed that stays broken for at least two checked hours in a row.</p>
+          <div id="incident-list"></div>
+        </section>
+      </div>
 
-      <section id="use" class="row" aria-labelledby="use-title">
-        <h2 id="use-title">Use it yourself</h2>
-        <div class="evidence prose">
-          <p><strong>Hear about it.</strong> Add <a href="feed.xml">the news feed</a> to any feed reader or chat tool. It has one message when a feed breaks and one when it works again.</p>
-          <p><strong>Ask before you load.</strong> Everything on this page is in <a href="data/status.json">one public file</a>. A script can read it and stop before it uses bad data:</p>
-          <pre tabindex="0"><code>curl -s https://deeprajak.github.io/is-the-data-lying/data/status.json \
-  | jq -e '.feeds[] | select(.id == "gharchive") | .status == "healthy"'</code></pre>
-          <p><strong>Show it.</strong> Each feed has a badge for a README, which says which hour it is about:</p>
-          <p id="badges" class="badges"></p>
-        </div>
-      </section>
+      <div id="tests" class="view" data-title="Tests">
+        <section id="proof" aria-labelledby="proof-title" hidden>
+          <h2 id="proof-title" class="title" tabindex="-1">Who checks the checker?</h2>
+          <p class="lead">We took real healthy hours, broke them on purpose and let the monitor judge them. <span id="proof-summary"></span></p>
+          <p class="key">
+            <span class="key-item"><i class="swatch result-broken"></i> Called broken</span>
+            <span class="key-item"><i class="swatch result-suspicious"></i> Called suspicious</span>
+            <span class="key-item"><i class="swatch result-missed"></i> Missed</span>
+          </p>
+          <div id="proof-table"></div>
+          <p class="about">The healthy samples were read days or months later, when every late record was in. Live data is harder to judge, so expect some false alarms there.</p>
+        </section>
+      </div>
 
-      <section id="method" class="row" aria-labelledby="method-title">
-        <h2 id="method-title">How it works</h2>
-        <div class="evidence prose">
-          <p>Every hour a small program reads each feed and notes a few measurements: how many records came, how late they were, which kinds were present and which fields were empty. It keeps those measurements, never the records themselves.</p>
-          <p>Each hour is then compared with what is usual for that feed. The usual amount is a fixed number, measured once and saved. A moving average would drift down with a failing feed and end up calling it normal. A single failed connection only counts as suspicious, because it may be our own.</p>
-          <p>New results replace the old ones only if the monitor passes its own tests. If it stops working, the last good results stay here and the page says they are old.</p>
-          <p>It is built with Python, dbt and DuckDB. GitHub Actions runs it, and Amazon S3 keeps the measurements.</p>
-          <h3>What it cannot tell you</h3>
-          <ul>
+      <div id="about" class="view" data-title="About">
+        <section id="method" aria-labelledby="method-title">
+          <h2 id="method-title" class="title" tabindex="-1">How it works</h2>
+          <ol class="steps">
+            <li><h3>Read</h3><p>Every hour a small program reads each feed, as any app would.</p></li>
+            <li><h3>Measure</h3><p>It notes how many records came, how late, of which kinds and with which fields empty. It keeps the measurements, never the records.</p></li>
+            <li><h3>Compare</h3><p>Each hour is held against a fixed usual amount. A moving average would drift down with a failing feed and call it normal.</p></li>
+            <li><h3>Decide</h3><p>Seven checks make the hour healthy, suspicious or broken. A single failed connection is only suspicious, because it may be our own.</p></li>
+            <li><h3>Publish</h3><p>New results go online only if the monitor passes its own tests. If it stops, the last ones stay here, marked as old.</p></li>
+          </ol>
+          <p class="about">Built with Python, dbt and DuckDB. GitHub Actions runs it, and Amazon S3 keeps the measurements. <span id="source" hidden>The code is public: <a id="source-link">read the source code</a>.</span></p>
+        </section>
+
+        <section class="row" aria-labelledby="limits-title">
+          <h2 id="limits-title">What it cannot tell you</h2>
+          <ul class="limits">
             <li>Why something changed. It only shows that it did.</li>
             <li>What happened outside its samples. Wikimedia is judged on the first minute of each hour.</li>
             <li>Whether the content is right. It counts records, and does not know if what they say is true.</li>
@@ -113,9 +133,20 @@
             <li>Whether you can reach a feed. "Unreachable" means this checker could not.</li>
             <li>Exactly where trouble starts. The limits are judgement calls, based on small samples.</li>
           </ul>
-          <p id="source" hidden>The code is public: <a id="source-link">read the source code</a>.</p>
-        </div>
-      </section>
+        </section>
+
+        <section id="use" class="row" aria-labelledby="use-title">
+          <h2 id="use-title">Use it yourself</h2>
+          <div class="prose">
+            <p><strong>Hear about it.</strong> Add <a href="feed.xml">the news feed</a> to any feed reader or chat tool. It has one message when a feed breaks and one when it works again.</p>
+            <p><strong>Ask before you load.</strong> Everything on this page is in <a href="data/status.json">one public file</a>. A script can read it and stop before it uses bad data:</p>
+            <pre tabindex="0"><code>curl -s https://deeprajak.github.io/is-the-data-lying/data/status.json \
+  | jq -e '.feeds[] | select(.id == "gharchive") | .status == "healthy"'</code></pre>
+            <p><strong>Show it.</strong> Each feed has a badge for a README, which says which hour it is about:</p>
+            <p id="badges" class="badges"></p>
+          </div>
+        </section>
+      </div>
     </main>
     <footer>
       <p>Made by <a href="https://github.com/DeepRajak" rel="author">DeepRajak</a>. An independent project, not connected with the organisations whose feeds it checks. All times are UTC.</p>

@@ -105,6 +105,17 @@ def test_source_link_stays_hidden_until_an_address_is_filled_in(page):
     assert "hidden" in holder
 
 
+def test_every_link_inside_the_page_leads_somewhere(page):
+    ids = [attrs["id"] for _, attrs in page.tags if "id" in attrs]
+    links = [attrs["href"][1:] for tag, attrs in page.tags if tag == "a" and "href" in attrs]
+    inside = {target for target in links if "#" + target in {a.get("href") for _, a in page.tags}}
+    assert len(ids) == len(set(ids))
+    assert inside <= set(ids)
+    # The menu has exactly one link for each screen
+    screens = {attrs["id"] for _, attrs in page.tags if attrs.get("class") == "view"}
+    assert screens and inside == screens | {"main"}
+
+
 @pytest.mark.parametrize("key", ["description", "og:description", "og:title"])
 def test_preview_text_makes_no_live_claims(page, key):
     # Search engines and chat apps keep this text for weeks, so a finding in it would go stale.

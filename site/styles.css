@@ -1,5 +1,5 @@
-/* The look comes from a chart recorder: green-ruled paper, blue pen ink, plain engraved lettering.
-   Dark mode swaps the two materials, so the ink becomes the ground.
+/* The look comes from a chart recorder: a dark blue case, green-ruled paper, blue pen ink, plain
+   engraved lettering. Dark mode swaps ink and paper, so the ink becomes the ground.
    Red, amber and teal mean a result and are used for nothing else. They were checked for
    colour-blind separation, and every result also has its own shape, height or word. */
 :root {
@@ -21,13 +21,14 @@
   --on-alarm: #ffffff;
   --caution: #f0c04a;
   --on-caution: #232c5c;
+  --case: #1b2350;
 
   /* Bahnschrift (Windows) and DIN Alternate (Apple) both follow DIN 1451, the lettering of
      German road signs and instrument panels. No font is downloaded. */
   --lettering: Bahnschrift, "DIN Alternate", "Roboto Condensed", sans-serif-condensed, "Arial Narrow", sans-serif;
   --text: Bahnschrift, "Avenir Next", Avenir, Roboto, "Segoe UI", system-ui, sans-serif;
 
-  --gutter: 3.4rem;
+  --gutter: 3.2rem;
   --handle: 14px;
   --rail: 2.6rem;
 }
@@ -52,6 +53,7 @@
     --on-alarm: #171d3d;
     --caution: #fccb58;
     --on-caution: #171d3d;
+    --case: #0f1430;
   }
 }
 
@@ -74,11 +76,13 @@ body {
   overflow-wrap: break-word;
 }
 
+.bar,
+.opening,
+.late,
 main,
 footer {
-  max-width: 74rem;
-  margin: 0 auto;
-  padding: 0 clamp(1rem, 4vw, 2.5rem);
+  width: min(100% - 2 * clamp(1rem, 4vw, 2.5rem), 78rem);
+  margin-inline: auto;
 }
 
 h1,
@@ -86,20 +90,23 @@ h2,
 h3,
 p,
 ul,
+ol,
 dl,
 dd {
   margin: 0;
   padding: 0;
 }
 
-ul {
+ul,
+ol {
   list-style: none;
 }
 
 h1,
 h2,
 h3,
-.verdict {
+.verdict,
+.number {
   font-family: var(--lettering);
   text-wrap: balance;
 }
@@ -118,90 +125,129 @@ a {
   outline-offset: 3px;
 }
 
-/* ---------- Layout: words on the left, evidence on the right ---------- */
-
-section {
-  padding-top: clamp(3rem, 8vw, 5.5rem);
+/* A new screen's title takes the focus so that it is read out. It is not a control. */
+.title:focus {
+  outline: none;
 }
 
-.row {
-  display: grid;
-  gap: 1.25rem;
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
 }
 
-.row > *,
-.feed-head > * {
-  min-width: 0;
+.skip {
+  position: absolute;
+  z-index: 2;
+  padding: 0.6rem 1rem;
+  background: var(--caution);
+  color: var(--on-caution);
+  transform: translateY(-120%);
 }
 
-@media (min-width: 56rem) {
-  .row {
-    grid-template-columns: 5fr 7fr;
-    column-gap: 4rem;
-  }
+.skip:focus {
+  transform: none;
 }
 
-.words > * + *,
-.words p + p,
-.prose > * + * {
-  margin-top: 0.9rem;
+/* ---------- The case: name, menu and the answer ---------- */
+
+/* The case is dark in both modes, so it always uses the light lettering and the dark mode's
+   result colours. */
+.band {
+  --ink: #edf3e7;
+  --ink-soft: #b9c4d8;
+  --pen: #c3ceff;
+  --healthy: #63c6c4;
+  --suspicious: #fccb58;
+  --broken: #f76e5e;
+  --unknown: #b9c4d8;
+  --on-result: #1b2350;
+  padding-bottom: 1.25rem;
+  background: var(--case);
+  color: var(--ink);
 }
 
-.words .about + .counts,
-.words .about + .summary {
-  margin-top: 0.2rem;
+/* On the first screen the recorder stands half in the case. */
+.band:has(.opening:not([hidden])) {
+  padding-bottom: 7rem;
 }
 
-h2 {
-  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
-  line-height: 1.15;
-  font-weight: 600;
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem 2rem;
+  padding-top: 1.25rem;
 }
 
-h3 {
-  font-size: 1.5rem;
+h1 {
+  font-size: 1.35rem;
   line-height: 1.2;
   font-weight: 600;
 }
 
-/* ---------- The question and the answer ---------- */
+h1 a {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  color: inherit;
+  text-decoration: none;
+}
+
+nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem clamp(0.9rem, 2.4vw, 1.9rem);
+}
+
+nav a {
+  padding: 0.35rem 0;
+  border-bottom: 3px solid transparent;
+  color: var(--ink-soft);
+  text-decoration: none;
+}
+
+nav a:hover {
+  color: var(--ink);
+  border-color: var(--ink-soft);
+}
+
+nav a[aria-current] {
+  color: var(--ink);
+  border-color: var(--caution);
+}
 
 .opening {
-  padding-top: clamp(1.75rem, 5vw, 4rem);
-}
-
-h1,
-.verdict {
-  font-size: clamp(2.2rem, 1.1rem + 4.6vw, 4.5rem);
-  line-height: 1.06;
-  letter-spacing: -0.015em;
-}
-
-h1 {
-  /* DIN Alternate only exists in bold, so Apple devices get a light face for the question. */
-  font-family: Bahnschrift, Avenir, "Roboto Condensed", sans-serif-condensed, sans-serif;
-  font-weight: 300;
+  padding-top: clamp(2.25rem, 6vw, 4.5rem);
 }
 
 .verdict {
+  font-size: clamp(2.3rem, 1rem + 4.6vw, 4.6rem);
+  line-height: 1.04;
+  letter-spacing: -0.02em;
   font-weight: 700;
 }
 
 .verdict .icon {
-  width: 0.82em;
-  height: 0.82em;
-  margin-right: 0.22em;
-  vertical-align: -0.09em;
+  width: 0.8em;
+  height: 0.8em;
+  margin-right: 0.24em;
+  vertical-align: -0.08em;
 }
 
 .rest {
   max-width: 60ch;
-  margin-top: 0.6rem;
+  margin-top: 0.9rem;
   font-size: clamp(1.15rem, 1rem + 0.7vw, 1.5rem);
+  line-height: 1.4;
 }
 
-.opening .row {
-  margin-top: clamp(1.5rem, 4vw, 2.75rem);
+.checked {
+  margin-top: 0.9rem;
+  color: var(--ink-soft);
 }
 
 /* Without JavaScript nothing is being read, so the page must not say that it is. */
@@ -209,11 +255,6 @@ h1 {
   #answer {
     display: none;
   }
-}
-
-.checked strong,
-.checked time {
-  display: block;
 }
 
 button {
@@ -229,7 +270,7 @@ button {
 
 button:hover {
   background: var(--ink);
-  color: var(--plane);
+  color: var(--case);
 }
 
 .late {
@@ -240,6 +281,96 @@ button:hover {
   border-radius: 3px;
   background: var(--caution);
   color: var(--on-caution);
+}
+
+/* ---------- Layout ---------- */
+
+section {
+  padding-top: clamp(2.5rem, 6vw, 4.5rem);
+}
+
+/* A link to a screen opens it at the very top. Without this the browser would scroll past the case. */
+.view {
+  scroll-margin-top: 100rem;
+}
+
+#feeds {
+  margin-top: -5.25rem;
+  padding-top: 0;
+}
+
+.row > * {
+  min-width: 0;
+}
+
+.row {
+  display: grid;
+  gap: 1.5rem 4rem;
+}
+
+@media (min-width: 56rem) {
+  .row {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  #limits-title,
+  #use-title {
+    max-width: 12ch;
+  }
+
+  section.row {
+    grid-template-columns: 4fr 8fr;
+  }
+}
+
+.words > * + *,
+.prose > * + * {
+  margin-top: 0.9rem;
+}
+
+h2 {
+  font-size: clamp(1.5rem, 1.2rem + 1.2vw, 2.1rem);
+  line-height: 1.15;
+  font-weight: 600;
+}
+
+.title {
+  max-width: 30ch;
+  font-size: clamp(1.9rem, 1.3rem + 2.6vw, 3.1rem);
+  line-height: 1.05;
+  letter-spacing: -0.015em;
+  font-weight: 700;
+}
+
+.lead {
+  max-width: 62ch;
+  margin: 1rem 0 2.25rem;
+  font-size: clamp(1.0625rem, 1rem + 0.4vw, 1.25rem);
+}
+
+h3 {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  font-weight: 600;
+}
+
+.why {
+  display: grid;
+  gap: 2.5rem 4rem;
+}
+
+@media (min-width: 56rem) {
+  .why {
+    grid-template-columns: 5fr 7fr;
+  }
+}
+
+.teaser > * + * {
+  margin-top: 1rem;
+}
+
+.teaser .paper {
+  padding: 1rem 1rem 0;
 }
 
 /* ---------- Results: a shape and a word, then colour ---------- */
@@ -338,13 +469,98 @@ button:hover {
   font-weight: 400;
 }
 
-/* ---------- One feed ---------- */
+/* ---------- The recorder: every feed on the same clock ---------- */
 
-.section-head {
-  align-items: end;
+.recorder {
+  border-radius: 4px;
+  background: var(--paper);
+  box-shadow: 0 2px 0 var(--rule-strong);
+}
+
+.channel,
+.clock {
+  display: grid;
+  gap: 0.75rem 1.75rem;
+  padding: 1.35rem clamp(1rem, 2.5vw, 1.75rem);
+}
+
+.channel {
+  border-bottom: 1px solid var(--rule-strong);
+}
+
+.channel > *,
+.clock > * {
+  min-width: 0;
+}
+
+.clock {
+  padding-block: 0;
+}
+
+.channel .field {
+  align-self: start;
+}
+
+.channel .field,
+.clock .field {
+  margin-right: var(--gutter); /* Room for the words at the end of a line. */
+}
+
+@media (min-width: 60rem) {
+  .channel,
+  .clock {
+    grid-template-columns: 17.5rem minmax(0, 1fr) 9.5rem;
+  }
+
+  .checks-panel {
+    grid-column: 1 / -1;
+  }
+
+}
+
+.channel-name {
+  display: flex;
+  flex-wrap: wrap;
+  align-content: start;
+  gap: 0.5rem;
+}
+
+.channel-name > :not(.tag) {
+  width: 100%; /* Not flex-basis, which would let one long word push the text over the chart. */
+}
+
+.summary {
+  line-height: 1.4;
+}
+
+.number {
+  font-size: clamp(2.2rem, 1.6rem + 1.8vw, 3.1rem);
+  line-height: 1;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.number + .about {
+  margin-top: 0.4rem;
+}
+
+/* The words change with the pointer. Room for three lines keeps the page from jumping. */
+@media (min-width: 60rem) {
+  .number + .about {
+    min-height: 4.5em;
+  }
+}
+
+.when {
+  padding-top: 0.15rem;
+  font-weight: 600;
 }
 
 .key {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1.5rem;
+  margin-top: 0.9rem;
   color: var(--ink-soft);
   font-size: 0.9375rem;
 }
@@ -353,51 +569,29 @@ button:hover {
   white-space: nowrap;
 }
 
-.key .mark {
+.key .mark,
+.key .line-usual,
+.key .missing {
   display: inline-block;
+  margin-right: 0.35rem;
+}
+
+.key .mark {
   width: 9px;
 }
 
-.feed {
-  margin-top: 2rem;
-  padding-top: 1.5rem;
-  border-top: 3px solid var(--ink);
+.line-usual {
+  width: 1.4rem;
+  border-top: 1.5px dashed var(--ink-soft);
+  vertical-align: 0.25rem;
 }
 
-.feed-head {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.4rem 1rem;
-  margin-bottom: 0.3rem;
-}
-
-.summary {
-  font-size: 1.25rem;
-  line-height: 1.4;
-}
-
-.counts {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  grid-auto-flow: dense;
-  align-items: baseline;
-  column-gap: 0.7rem;
-}
-
-.counts div {
-  display: contents;
-}
-
-.counts dd {
-  grid-column: 1;
-  font: 600 1.5rem/1.35 var(--lettering);
-  text-align: right;
-}
-
-.counts dt {
-  grid-column: 2;
+.key .missing {
+  width: 1rem;
+  height: 0.8rem;
+  background: var(--broken);
+  opacity: 0.28;
+  vertical-align: -0.05rem;
 }
 
 .about {
@@ -414,8 +608,8 @@ button:hover {
 
 .paper {
   container-type: inline-size;
-  padding: 0.9rem var(--gutter) 0 0.75rem;
-  border-radius: 2px;
+  padding: 1.1rem var(--gutter) 0 0.9rem;
+  border-radius: 4px;
   background: var(--paper);
 }
 
@@ -430,11 +624,11 @@ button:hover {
 
 .plot {
   position: relative;
-  height: 7rem;
+  height: 7.5rem;
 }
 
 .plot-tall {
-  height: clamp(13rem, 34vw, 19rem);
+  height: clamp(14rem, 34vw, 24rem);
 }
 
 .ruling {
@@ -477,12 +671,29 @@ button:hover {
   white-space: nowrap;
 }
 
-.trace {
+.trace,
+.shade {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   overflow: visible;
+}
+
+/* What did not arrive: the space between the pen and the usual line. Without smoothing, so that
+   neighbouring hours show no seam. */
+.shade {
+  shape-rendering: crispEdges;
+}
+
+.missing-broken {
+  fill: var(--broken);
+  fill-opacity: 0.24;
+}
+
+.missing-suspicious {
+  fill: var(--suspicious);
+  fill-opacity: 0.26;
 }
 
 .trace path {
@@ -559,7 +770,7 @@ button:hover {
 .cursor {
   position: absolute;
   top: 0;
-  bottom: var(--rail);
+  bottom: 0;
   width: 1px;
   background: var(--ink);
 }
@@ -585,7 +796,7 @@ button:hover {
     outline: none;
   }
 
-  .paper:has(input:focus-visible) {
+  :is(.paper, .recorder):has(input[type="range"]:focus-visible) {
     outline: 3px solid var(--pen);
     outline-offset: 3px;
   }
@@ -634,7 +845,11 @@ button:hover {
 
 .readout {
   min-height: 1.5em;
-  margin-top: 0.5rem;
+  margin-top: 0.6rem;
+}
+
+.paper .cursor {
+  bottom: var(--rail);
 }
 
 /* ---------- Samples chart ---------- */
@@ -699,8 +914,32 @@ button:hover {
   vertical-align: -0.05rem;
 }
 
-.key-item:has(.swatch) {
-  margin-right: 1.4rem;
+#story-chart .key {
+  margin: 0 0 0.6rem;
+}
+
+#story-chart + .row {
+  margin-top: 2.5rem;
+}
+
+/* ---------- GitHub itself against the archive ---------- */
+
+.bars {
+  display: grid;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.bar-row strong {
+  font: 700 1.75rem/1.2 var(--lettering);
+}
+
+.bar-fill {
+  display: block;
+  height: 1.1rem;
+  min-width: 3px;
+  margin-top: 0.3rem;
+  border-radius: 0 3px 3px 0;
 }
 
 /* ---------- Details, lists and the table ---------- */
@@ -723,10 +962,32 @@ details > p {
   color: var(--ink-soft);
 }
 
+@media (min-width: 60rem) {
+  .checks-panel[open] {
+    padding-top: 0.5rem;
+  }
+
+  .checks {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 3rem;
+  }
+}
+
+.checks-panel {
+  margin-top: 0;
+}
+
+.checks + .words {
+  max-width: 75ch;
+  margin-top: 1.25rem;
+}
+
 .checks li {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto;
   gap: 0 0.7rem;
+  align-content: start;
   align-items: center;
   padding: 0.6rem 0;
   border-bottom: 1px solid var(--rule);
@@ -742,21 +1003,64 @@ details > p {
 }
 
 .incidents li {
-  padding: 1rem 0;
-  border-bottom: 1px solid var(--rule);
+  padding: 1.25rem 0;
+  border-top: 1px solid var(--rule-strong);
 }
 
-.incidents li:first-child {
-  padding-top: 0;
+.feed-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin-bottom: 0.3rem;
 }
 
-.prose ul {
-  padding-left: 1.1rem;
-  list-style: square;
+.limits li {
+  padding: 0.7rem 0;
+  border-top: 1px solid var(--rule);
 }
 
-.prose li + li {
+/* ---------- How it works: five steps, in order ---------- */
+
+.steps {
+  display: grid;
+  gap: 1.5rem 1.75rem;
+  margin: 2.25rem 0 1.75rem;
+  counter-reset: step;
+}
+
+.steps li {
+  position: relative;
+  padding: 0.9rem 0 0 3rem;
+  border-top: 3px solid var(--pen);
+  counter-increment: step;
+}
+
+.steps li::before {
+  position: absolute;
+  top: 0.8rem;
+  left: 0;
+  color: var(--pen);
+  font: 300 2.4rem/1 var(--lettering);
+  content: counter(step);
+}
+
+.steps p {
   margin-top: 0.4rem;
+}
+
+@media (min-width: 60rem) {
+  .steps {
+    grid-template-columns: repeat(5, 1fr);
+  }
+
+  .steps li {
+    padding: 3.8rem 0 0;
+  }
+
+  .steps p {
+    font-size: 1rem;
+  }
 }
 
 table {
@@ -791,11 +1095,19 @@ thead th {
 
 /* High-contrast modes replace every background, which would erase the marks and the columns. */
 @media (forced-colors: active) {
+  .recorder,
   .paper,
   .late,
   .tag,
+  .bar-fill,
+  .outcome,
   .key {
     forced-color-adjust: none;
+  }
+
+  .recorder,
+  .paper {
+    color: var(--ink);
   }
 
   .key {
@@ -812,14 +1124,53 @@ footer {
 
 /* ---------- The test of the monitor itself ---------- */
 
+#proof-table + .about {
+  max-width: 70ch;
+  margin-top: 1.5rem;
+}
+
 .proof tbody th {
   font-weight: inherit;
   text-align: left;
 }
 
 /* What it mostly misses stands out by weight as well, not by colour alone. */
-.proof .missed :is(th, td:last-child) {
+.proof .mostly-missed :is(th, td:last-child) {
   font-weight: 700;
+}
+
+.outcome-cell {
+  width: 38%;
+  vertical-align: middle;
+}
+
+.outcome {
+  display: flex;
+  gap: 2px;
+  height: 1rem;
+}
+
+.outcome i {
+  flex-basis: 0;
+}
+
+.result-broken {
+  background: var(--broken);
+}
+
+.result-suspicious {
+  background: var(--suspicious);
+}
+
+/* Missed is the absence of a finding, so it is an empty frame and not another colour. */
+.result-missed {
+  border: 1.5px solid var(--ink-soft);
+}
+
+@media (max-width: 45rem) {
+  .outcome-cell {
+    display: none;
+  }
 }
 
 /* ---------- Use it yourself ---------- */
@@ -836,4 +1187,9 @@ pre {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
+}
+
+.badges img {
+  max-width: 100%;
+  height: auto;
 }

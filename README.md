@@ -12,7 +12,7 @@ This project checks three well-known open data feeds every hour and says, on one
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
-  <img src="docs/images/page-light.png" alt="The public page. Its headline reads: Right now, GH Archive is broken. Below it, a chart of the year shows the archive running dry.">
+  <img src="docs/images/page-light.png" alt="The public page. Its headline reads: Right now, GH Archive is broken. Below it, every feed has a line for the last 48 hours, and what is missing from GH Archive is shaded red.">
 </picture>
 
 *The page on 31 December 2026, with live data.*

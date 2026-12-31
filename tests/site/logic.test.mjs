@@ -20,10 +20,12 @@ import {
   formatMoment,
   incidentPeriod,
   isStale,
+  missingAreas,
   monthTicks,
   oldNotice,
   parseStatus,
   plural,
+  reading,
   relativeTime,
   safeHttpsUrl,
   shareOfUsual,
@@ -468,7 +470,34 @@ describe("the evidence", () => {
     const { summary, rows } = faultTest({ healthy, faults: [fault] });
     assert.equal(summary, "It raised no false alarm in 200 healthy samples.");
     assert.deepEqual(rows[0].cells, ["–", "78%", "22%"]);
+    const { broken, suspicious, missed } = rows[0].shares;
+    assert.equal(broken, 0);
+    assert.equal(broken + suspicious + missed, 1);
     const nervous = { ...healthy, suspicious: 1, healthy: 199 };
     assert.match(faultTest({ healthy: nervous, faults: [] }).summary, /raised 1 false alarm in/);
+  });
+});
+
+describe("the recorder", () => {
+  const cell = (status, count) => ({ time: NOON, status, count });
+
+  test("what is missing reaches from the count up to the usual line", () => {
+    const [area] = missingAreas([cell("broken", 25)], 100, 200);
+    assert.deepEqual(area, { index: 0, status: "broken", y: 50, height: 37.5 });
+  });
+
+  test("nothing is shaded where nothing is known to be missing", () => {
+    const hours = [cell("healthy", 90), cell(null, null), cell("broken", null), cell("broken", 120)];
+    assert.deepEqual(missingAreas(hours, 100, 200), []);
+    assert.deepEqual(missingAreas([cell("broken", 25)], null, 200), []);
+  });
+
+  test("a reading compares the count with the usual one, if there is one", () => {
+    const unit = "events per hour";
+    const read = (count, usual) => reading({ count, usual, unit });
+    assert.deepEqual(read(25, 100), ["25%", "of the usual amount: 25 events per hour"]);
+    assert.deepEqual(read(0, 100), ["0%", "of the usual amount: 0 events per hour"]);
+    assert.deepEqual(read(1, null), ["1", "event per hour"]);
+    assert.deepEqual(read(null, 100), ["–", "nothing counted"]);
   });
 });

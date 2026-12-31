@@ -333,6 +333,26 @@ export function tracePath(cells, top) {
   return path;
 }
 
+/** Where records are missing: from each count up to the usual line, for hours judged unhealthy. */
+export function missingAreas(cells, usual, top) {
+  if (usual === null) return [];
+  return cells.flatMap(({ status, count }, index) => {
+    const bad = status === "broken" || status === "suspicious";
+    if (!bad || count === null || count >= usual) return [];
+    const height = Number((((usual - count) / top) * 100).toFixed(2));
+    return [{ index, status, y: Number((100 - (usual / top) * 100).toFixed(2)), height }];
+  });
+}
+
+/** The large number beside a feed and the words under it, for the newest result or a chosen hour. */
+export function reading({ count, usual, unit }) {
+  if (count === null) return ["–", "nothing counted"];
+  const counted = `${formatCount(count)} ${countUnit(count, unit)}`;
+  if (usual === null || usual === 0) return [formatCount(count), countUnit(count, unit)];
+  const [share, words] = shareOfUsual(count / usual);
+  return [share, `${words}: ${counted}`];
+}
+
 const RESULT_WORDS = {
   fail: "failed",
   warn: "gave a warning",
@@ -482,7 +502,7 @@ export function faultTest({ healthy, faults }) {
     rows: faults.map(({ label, tried, broken, suspicious, healthy: missed }) => ({
       label,
       cells: [broken, suspicious, missed].map((count) => (count === 0 ? "–" : percent(count / tried))),
-      missed: missed / tried,
+      shares: { broken: broken / tried, suspicious: suspicious / tried, missed: missed / tried },
     })),
   };
 }

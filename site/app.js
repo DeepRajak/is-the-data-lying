@@ -7,7 +7,6 @@ import {
   captureNote,
   checksSummary,
   columnPositions,
-  countUnit,
   currentFeeds,
   describeHour,
   describeSample,
@@ -20,13 +19,14 @@ import {
   formatMoment,
   incidentPeriod,
   isStale,
+  missingAreas,
   monthTicks,
   oldNotice,
   parseStatus,
   plural,
+  reading,
   relativeTime,
   safeHttpsUrl,
-  shareOfUsual,
   sortFeeds,
   sortIncidents,
   statusLabel,
@@ -87,88 +87,100 @@ function icon(state) {
 
 /**
  * Lets people read exact values off a chart. A real range input does the work, so arrow keys,
- * touch and screen readers come for free; moving the pointer over the chart drives the same input.
- * `centres` holds the middle of each mark, in percent of the chart's width.
+ * touch and screen readers come for free; moving the pointer over a chart drives the same input.
+ * `centres` holds the middle of each mark, in percent of the chart's width. Charts that share a
+ * clock share one control, so all `pictures` follow the same hour.
  */
-function readingControl({ id, label, picture, centres, start, resting, describe }) {
-  const line = el("span", { class: "cursor" });
-  const readout = el("p", { class: "readout" });
-  const input = el("input", {
-    type: "range",
-    id,
-    min: 0,
-    max: centres.length - 1,
-    "aria-label": label,
-  });
+function readingControl({ id, label, pictures, centres, start, describe, onRead }) {
+  const lines = pictures.map(() => el("span", { class: "cursor" }));
+  const last = centres.length - 1;
+  const input = el("input", { type: "range", id, min: 0, max: last, "aria-label": label });
   // The handle has to sit exactly under a mark, so the input overhangs by half a handle each side.
   place(input, {
     left: `calc(${centres[0]}% - var(--handle) / 2)`,
     width: `calc(${centres.at(-1) - centres[0]}% + var(--handle))`,
   });
 
-  const show = (index, text = describe(index)) => {
+  const move = (index, reading) => {
     input.value = index;
     input.setAttribute("aria-valuetext", describe(index));
-    place(line, { left: `${centres[index]}%` });
-    line.hidden = false;
-    readout.textContent = text;
+    for (const line of lines) {
+      place(line, { left: `${centres[index]}%` });
+      line.hidden = !reading;
+    }
+    onRead(reading ? index : null);
   };
-  const rest = () => {
-    show(start, resting);
-    line.hidden = true;
-  };
-  const follow = (event) => {
+  const rest = () => move(start, false);
+  const follow = (picture) => (event) => {
     const box = picture.getBoundingClientRect();
     const at = ((event.clientX - box.left) / box.width) * 100;
     const distance = (index) => Math.abs(centres[index] - at);
-    show(centres.reduce((best, _, index) => (distance(index) < distance(best) ? index : best), 0));
+    move(centres.reduce((best, _, i) => (distance(i) < distance(best) ? i : best), 0), true);
   };
 
-  input.addEventListener("input", () => show(Number(input.value)));
-  input.addEventListener("focus", () => show(Number(input.value)));
+  input.addEventListener("input", () => move(Number(input.value), true));
+  input.addEventListener("focus", () => move(Number(input.value), true));
   input.addEventListener("blur", rest);
-  picture.addEventListener("pointerdown", follow);
-  picture.addEventListener("pointermove", follow);
-  picture.addEventListener("pointerleave", (event) => {
-    // Lifting a finger also counts as leaving; keep that reading on screen.
-    if (event.pointerType === "mouse" && document.activeElement !== input) rest();
-  });
+  for (const picture of pictures) {
+    picture.addEventListener("pointerdown", follow(picture));
+    picture.addEventListener("pointermove", follow(picture));
+    picture.addEventListener("pointerleave", (event) => {
+      // Lifting a finger also counts as leaving; keep that reading on screen.
+      if (event.pointerType === "mouse" && document.activeElement !== input) rest();
+    });
+  }
   rest();
-  return { line, input, readout };
+  return { lines, input };
 }
 
-/** The frame both charts share: a picture on recorder paper, dates under it, then a line of text. */
-function onPaper({ rulings = [], picture, dates, control }) {
-  const rail = el(
+const rail = (input, dates) =>
+  el(
     "div",
     { class: "rail" },
-    control.input,
+    input,
     el("div", { class: "dates", "aria-hidden": "true" }, ...dates),
   );
-  const field = el("div", { class: "field" }, ...rulings, picture, control.line, rail);
-  return el("div", { class: "strip" }, el("div", { class: "paper" }, field), control.readout);
-}
 
 const scaleLine = (kind, height, text) =>
   place(el("span", { class: kind }, el("span", {}, text)), { bottom: `${height}%` });
 
-/** A feed's recent hours: the pen line of counts, and a mark for each result. */
-function stripChart(feed, endsAt) {
-  const cells = buildStrip(feed.history, endsAt, STRIP_HOURS);
-  const summary = stripSummary(cells);
+/** A line for every six hours, and a stronger one with its date for every midnight. */
+function clockLines(cells) {
+  const rulings = [];
+  const dates = [];
+  cells.forEach(({ time }, index) => {
+    const hour = new Date(time).getUTCHours();
+    const at = { left: `${(index / cells.length) * 100}%` };
+    if (hour % 6 === 0) {
+      rulings.push([hour === 0 ? "ruling ruling-day" : "ruling", at]);
+    }
+    if (hour === 0) {
+      // Near the right edge the date would run off the paper, so it goes before its line instead.
+      const kind = index > cells.length * 0.85 ? "date date-before" : "date";
+      dates.push(place(el("span", { class: kind }, formatDay(time)), at));
+    }
+  });
+  return { rulings, dates };
+}
+
+/** A feed's recent hours: the pen line of counts, what is missing, and a mark for each result. */
+function stripPicture(feed, cells) {
   const usual = feed.baseline_count;
   const top = stripTop(cells, usual);
   // A big spike squeezes the usual line down to the bottom, where the two labels would collide.
   const zero = usual !== null && usual / top < 0.15 ? "" : "0";
-
+  const missing = missingAreas(cells, usual, top).map(({ index, status, y, height }) =>
+    svg("rect", { class: `missing-${status}`, x: index, y, width: 1, height }),
+  );
   const line = svg("path", { d: tracePath(cells, top), "vector-effect": "non-scaling-stroke" });
   const size = { viewBox: `0 0 ${cells.length} 100`, preserveAspectRatio: "none" };
-  const picture = el(
+  return el(
     "div",
-    { class: "picture", role: "img", "aria-label": `${feed.name}. ${summary}` },
+    { class: "picture", role: "img", "aria-label": `${feed.name}. ${stripSummary(cells)}` },
     el(
       "div",
       { class: "plot" },
+      svg("svg", { class: "shade", ...size }, ...missing),
       scaleLine("gridline", 0, zero),
       usual !== null && scaleLine("usual", (usual / top) * 100, "usual"),
       svg("svg", { class: "trace", ...size }, line),
@@ -179,47 +191,14 @@ function stripChart(feed, endsAt) {
       ...cells.map(({ status }) => el("i", { class: `mark mark-${status ?? "none"}` })),
     ),
   );
-
-  const rulings = [];
-  const dates = [];
-  cells.forEach(({ time }, index) => {
-    const hour = new Date(time).getUTCHours();
-    const at = { left: `${(index / cells.length) * 100}%` };
-    if (hour % 6 === 0) {
-      rulings.push(place(el("i", { class: hour === 0 ? "ruling ruling-day" : "ruling" }), at));
-    }
-    if (hour === 0) {
-      // Near the right edge the date would run off the paper, so it goes before its line instead.
-      const kind = index > cells.length * 0.85 ? "date date-before" : "date";
-      dates.push(place(el("span", { class: kind }, formatDay(time)), at));
-    }
-  });
-
-  const newest = cells.findLastIndex((cell) => cell.status !== null);
-  const control =
-    newest === -1
-      ? { readout: el("p", { class: "readout" }, summary) } // Nothing to step through.
-      : readingControl({
-          id: `hours-${feed.id}`,
-          label: `${feed.name}: step through the last ${cells.length} hours`,
-          picture,
-          centres: cells.map((_, index) => ((index + 0.5) / cells.length) * 100),
-          start: newest,
-          resting: summary,
-          describe: (index) => describeHour(cells[index], feed.unit),
-        });
-  return onPaper({ rulings, picture, dates, control });
 }
 
-/** The year of weekly samples as columns, split into pushes and everything else. */
-function samplesChart(samples) {
-  const ticks = axisTicks(Math.max(...samples.map((sample) => sample.record_count)));
-  const top = ticks.at(-1);
+/** One column for each sample, split into pushes and everything else. */
+function sampleColumns(samples, top) {
   const positions = columnPositions(samples);
-
   const segment = (kind, count) =>
     count > 0 && place(el("i", { class: kind }), { height: `${(count / top) * 100}%` });
-  const columns = samples.map(({ record_count, push_count }, index) =>
+  return samples.map(({ record_count, push_count }, index) =>
     place(
       el(
         "div",
@@ -230,6 +209,16 @@ function samplesChart(samples) {
       { left: `${positions[index].left}%`, width: `${positions[index].width}%` },
     ),
   );
+}
+
+const samplesTop = (samples) =>
+  axisTicks(Math.max(...samples.map((sample) => sample.record_count)));
+
+/** The year of weekly samples, with a scale, dates and a way to read each column. */
+function samplesChart(samples) {
+  const ticks = samplesTop(samples);
+  const top = ticks.at(-1);
+  const positions = columnPositions(samples);
   const summary =
     `${plural(samples.length, "sampled hour")}, each split into pushes and everything else. ` +
     "The table below has the same numbers.";
@@ -240,7 +229,7 @@ function samplesChart(samples) {
       "div",
       { class: "plot plot-tall" },
       ...ticks.map((value) => scaleLine("gridline", (value / top) * 100, formatAxis(value))),
-      ...columns,
+      ...sampleColumns(samples, top),
     ),
   );
   const dates = monthTicks(samples).map(({ index, month, year, major }) =>
@@ -249,21 +238,32 @@ function samplesChart(samples) {
       { left: `${positions[index].left}%` },
     ),
   );
-  const control = readingControl({
+  const readout = el("p", { class: "readout" });
+  const { lines, input } = readingControl({
     id: "samples",
     label: "Step through the weekly samples",
-    picture,
+    pictures: [picture],
     centres: positions.map(({ left, width }) => left + width / 2),
     start: samples.length - 1,
-    resting: `Latest sample, ${describeSample(samples.at(-1))}.`,
     describe: (index) => describeSample(samples[index]),
+    onRead: (index) => {
+      readout.textContent =
+        index === null
+          ? `Latest sample, ${describeSample(samples.at(-1))}.`
+          : describeSample(samples[index]);
+    },
   });
 
   const key = (kind, words) =>
     el("span", { class: "key-item" }, el("i", { class: `swatch ${kind}` }), words);
   return [
     el("p", { class: "key" }, key("pushes", "Pushes"), key("others", "Everything else")),
-    onPaper({ picture, dates, control }),
+    el(
+      "div",
+      { class: "paper" },
+      el("div", { class: "field" }, picture, ...lines, rail(input, dates)),
+    ),
+    readout,
   ];
 }
 
@@ -296,21 +296,6 @@ function samplesTable(samples) {
 
 const tag = (state, words) => el("p", { class: `tag tag-${state}` }, icon(state), words);
 
-/** What was counted, what is usual, and the one as a share of the other. */
-function countLines(feed) {
-  const line = (number, words) => el("div", {}, el("dt", {}, words), el("dd", {}, number));
-  // No count is not the same as a count of zero, so it never shows up as a number.
-  return el(
-    "dl",
-    { class: "counts" },
-    feed.record_count === null
-      ? line("No count", feed.last_hour ? "for that hour" : "yet")
-      : line(formatCount(feed.record_count), countUnit(feed.record_count, feed.unit)),
-    feed.baseline_count !== null && line(formatCount(feed.baseline_count), "is usual"),
-    feed.volume_ratio !== null && line(...shareOfUsual(feed.volume_ratio)),
-  );
-}
-
 const RESULTS = {
   pass: ["healthy", "Passed"],
   warn: ["suspicious", "Warning"],
@@ -318,8 +303,9 @@ const RESULTS = {
   not_measured: ["unknown", "Not measured"],
 };
 
-/** The seven checks with their results, folded away until someone opens them. */
+/** A feed's seven checks, and where its numbers come from. Folded away until someone opens it. */
 function checksPanel(feed) {
+  const homepage = safeHttpsUrl(feed.homepage);
   const rows = feed.checks.map((check) => {
     const [state, word] = RESULTS[check.result];
     return el(
@@ -331,58 +317,122 @@ function checksPanel(feed) {
       el("p", {}, check.detail),
     );
   });
+  const visit = { href: homepage, rel: "noreferrer", id: `visit-${feed.id}` };
   return el(
     "details",
-    { id: `checks-${feed.id}` },
+    { id: `checks-${feed.id}`, class: "checks-panel" },
     el("summary", { id: `checks-${feed.id}-toggle` }, checksSummary(feed.checks)),
     rows.length > 0 && el("ul", { class: "checks", role: "list" }, ...rows),
-    feed.last_checked_at && el("p", {}, `Checked on ${formatMoment(feed.last_checked_at)}.`),
-    el("p", {}, `How the usual amount was set: ${feed.baseline_note.replace(/\.?$/, ".")}`),
-  );
-}
-
-/** Everything about one feed: its status and counts, its strip and its checks. */
-function feedCard(feed, endsAt, stale) {
-  const homepage = safeHttpsUrl(feed.homepage);
-  return el(
-    "article",
-    { class: "feed row", "aria-labelledby": `name-${feed.id}` },
     el(
       "div",
-      { class: "words" },
-      el(
-        "div",
-        { class: "feed-head" },
-        el("h3", { id: `name-${feed.id}` }, feed.name),
-        tag(stale ? "unknown" : feed.status, statusLabel(feed.status, stale)),
-      ),
-      stale && el("p", { class: "about" }, "At the last check:"),
-      el("p", { class: "summary" }, feed.summary),
-      feed.last_hour &&
-        el("p", { class: "about" }, `Newest result, for ${formatMoment(feed.last_hour)}:`),
-      countLines(feed),
-      el(
-        "p",
-        { class: "about" },
-        `${feed.description} `,
-        homepage &&
-          el(
-            "a",
-            { href: homepage, rel: "noreferrer", id: `visit-${feed.id}` },
-            `Visit ${feed.name}`,
-          ),
-      ),
+      { class: "words about" },
+      el("p", {}, `${feed.description} `, homepage && el("a", visit, `Visit ${feed.name}`)),
+      feed.last_checked_at && el("p", {}, `Checked on ${formatMoment(feed.last_checked_at)}.`),
+      el("p", {}, `How the usual amount was set: ${feed.baseline_note.replace(/\.?$/, ".")}`),
     ),
-    el("div", { class: "evidence" }, stripChart(feed, endsAt), checksPanel(feed)),
   );
 }
 
-/** Draws every feed, the worst first. */
+/** One channel of the recorder: what it is, its line, and a number that follows the pointer. */
+function channel(feed, cells, rulings, stale) {
+  const picture = stripPicture(feed, cells);
+  const field = el(
+    "div",
+    { class: "field" },
+    ...rulings.map(([kind, at]) => place(el("i", { class: kind }), at)),
+    picture,
+  );
+  const number = el("p", { class: "number" });
+  const words = el("p", { class: "about" });
+  const article = el(
+    "article",
+    { class: "channel", "aria-labelledby": `name-${feed.id}` },
+    el(
+      "div",
+      { class: "channel-name" },
+      el("h3", { id: `name-${feed.id}` }, feed.name),
+      tag(stale ? "unknown" : feed.status, statusLabel(feed.status, stale)),
+      stale && el("p", { class: "about" }, "At the last check:"),
+      el("p", { class: "summary" }, `${feed.summary}.`),
+    ),
+    field,
+    el("div", { class: "reading" }, number, words),
+    checksPanel(feed),
+  );
+  const show = (index) => {
+    const usual = feed.baseline_count;
+    const count = index === null ? feed.record_count : cells[index].count;
+    const [large, small] = reading({ count, usual, unit: feed.unit });
+    number.textContent = large;
+    words.textContent = index !== null && cells[index].status === null ? "no result" : small;
+  };
+  return { article, field, picture, show };
+}
+
+/** Draws every feed on one recorder, the worst first, all on the same clock. */
 function showFeeds(status, feeds, stale) {
-  // Every strip ends at the same hour, so trouble in two feeds at once lines up on the page.
   const endsAt = Date.parse(status.generated_at);
+  const sorted = sortFeeds(feeds);
+  const strips = sorted.map((feed) => buildStrip(feed.history, endsAt, STRIP_HOURS));
+  const { rulings, dates } = clockLines(strips[0]);
+  const channels = sorted.map((feed, i) => channel(feed, strips[i], rulings, stale));
+
+  const newest = Math.max(
+    ...strips.map((cells) => cells.findLastIndex((cell) => cell.status !== null)),
+  );
+  const when = el("p", { class: "when" });
+  const resting = `Last ${STRIP_HOURS} hours`;
+  const { lines, input } = readingControl({
+    id: "hours",
+    label: `Step through the last ${STRIP_HOURS} hours`,
+    pictures: channels.map(({ picture }) => picture),
+    centres: strips[0].map((_, index) => ((index + 0.5) / STRIP_HOURS) * 100),
+    start: Math.max(newest, 0),
+    describe: (index) =>
+      sorted.map((feed, i) => `${feed.name}, ${describeHour(strips[i][index], feed.unit)}`).join(". "),
+    onRead: (index) => {
+      for (const { show } of channels) show(index);
+      const time = index === null ? null : strips[0][index].time;
+      when.textContent = time === null ? resting : `${formatDay(time)}, ${formatClock(time)} UTC`;
+    },
+  });
+  channels.forEach(({ field }, i) => field.append(lines[i]));
   byId("feed-list").replaceChildren(
-    ...sortFeeds(feeds).map((feed) => feedCard(feed, endsAt, stale)),
+    ...channels.map(({ article }) => article),
+    el("div", { class: "clock" }, when, el("div", { class: "field" }, rail(input, dates))),
+  );
+}
+
+/** Two bars: what GitHub showed, and how much of it the archive has. */
+function captureBars({ published, archived }) {
+  const bar = (count, words, kind) =>
+    el(
+      "div",
+      { class: "bar-row" },
+      el("p", {}, el("strong", {}, formatCount(count)), ` ${words}`),
+      place(el("i", { class: `bar-fill ${kind}` }), { width: `${(count / published) * 100}%` }),
+    );
+  return el(
+    "div",
+    { class: "bars" },
+    bar(published, "recent events on GitHub itself", "others"),
+    bar(archived, "of them are in the archive", "pushes"),
+  );
+}
+
+/** A small picture of the year on the first screen, leading to the large one. */
+function showTeaser(samples) {
+  byId("teaser").hidden = samples.length === 0;
+  if (samples.length === 0) return;
+  const top = samplesTop(samples).at(-1);
+  byId("teaser").replaceChildren(
+    el("h2", {}, archiveStory(samples).title),
+    el(
+      "div",
+      { class: "paper", "aria-hidden": "true" },
+      el("div", { class: "plot" }, ...sampleColumns(samples, top)),
+    ),
+    el("p", {}, el("a", { href: "#archive", id: "teaser-link" }, "See the whole year")),
   );
 }
 
@@ -393,14 +443,17 @@ function showStory(samples, capture) {
   if (samples.length === 0) {
     const empty = "No weekly samples are stored yet, so there is nothing to draw.";
     byId("story-notes").replaceChildren();
+    byId("story-capture").replaceChildren();
     byId("story-chart").replaceChildren(el("p", { class: "empty" }, empty));
     return;
   }
   const honest =
     "Each column is one sampled hour a week, not a continuous record. " +
     "What happened between samples is not shown.";
-  const paragraphs = [captureNote(capture), honest, ...notes].filter(Boolean);
-  byId("story-notes").replaceChildren(...paragraphs.map((text) => el("p", {}, text)));
+  byId("story-notes").replaceChildren(...[honest, ...notes].map((text) => el("p", {}, text)));
+  byId("story-capture").replaceChildren(
+    ...(capture ? [el("p", {}, captureNote(capture)), captureBars(capture)] : []),
+  );
   byId("story-chart").replaceChildren(...samplesChart(samples), samplesTable(samples));
 }
 
@@ -457,23 +510,37 @@ function showProof(test) {
   const { summary, rows } = faultTest(test);
   byId("proof-summary").textContent = summary;
   const titles = ["What we broke", "Called broken", "Called suspicious", "Missed"];
+  const heads = titles.map((text) => el("th", { scope: "col" }, text));
+  // The bar repeats the three numbers beside it, so screen readers can skip it.
+  heads.splice(1, 0, el("td", { class: "outcome-cell", "aria-hidden": "true" }));
+  const bar = (shares) =>
+    el(
+      "td",
+      { class: "outcome-cell", "aria-hidden": "true" },
+      el(
+        "div",
+        { class: "outcome" },
+        ...Object.entries(shares).map(
+          ([result, share]) =>
+            share > 0 &&
+            place(el("i", { class: `result-${result}` }), { flexGrow: share }),
+        ),
+      ),
+    );
+  const row = ({ label, cells, shares }) =>
+    el(
+      "tr",
+      shares.missed > 0.5 ? { class: "mostly-missed" } : {},
+      el("th", { scope: "row" }, label),
+      bar(shares),
+      ...cells.map((text) => el("td", {}, text)),
+    );
   byId("proof-table").replaceChildren(
     el(
       "table",
       { class: "proof" },
-      el("thead", {}, el("tr", {}, ...titles.map((text) => el("th", { scope: "col" }, text)))),
-      el(
-        "tbody",
-        {},
-        ...rows.map(({ label, cells, missed }) =>
-          el(
-            "tr",
-            missed > 0.5 ? { class: "missed" } : {},
-            el("th", { scope: "row" }, label),
-            ...cells.map((text) => el("td", {}, text)),
-          ),
-        ),
-      ),
+      el("thead", {}, el("tr", {}, ...heads)),
+      el("tbody", {}, ...rows.map(row)),
     ),
   );
 }
@@ -505,9 +572,39 @@ function showAnswer(state, headline, ...more) {
 function showClock({ generated_at }) {
   byId("checked").replaceChildren(
     el("strong", {}, `Last checked ${relativeTime(generated_at, Date.now())}`),
+    ", ",
     el("time", { datetime: generated_at }, formatMoment(generated_at)),
   );
 }
+
+// ---------- Screens ----------
+// All screens are in the one file and the address says which is open, so links and the back
+// button work. Without JavaScript none is hidden, and they simply follow each other.
+
+const views = [...document.querySelectorAll(".view")];
+
+/** Opens the screen that holds the part named in the address, or else the first one. */
+function openView(moved) {
+  const part = byId(decodeURIComponent(location.hash.slice(1)));
+  const open = part?.closest(".view") ?? views[0];
+  for (const view of views) view.hidden = view !== open;
+  byId("opening").hidden = open !== views[0];
+  for (const link of document.querySelectorAll(".bar nav a")) {
+    if (link.hash === `#${open.id}`) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
+  const { title } = open.dataset;
+  document.title = title ? `${title} | Is the Data Lying?` : "Is the Data Lying?";
+  if (!moved) return;
+  // Someone using a keyboard or a screen reader should land on the new screen, not in the menu.
+  open.querySelector(".title")?.focus({ preventScroll: true });
+  if (part && part !== open && part.id !== "main") part.scrollIntoView();
+  else scrollTo(0, 0);
+}
+addEventListener("hashchange", () => {
+  if (location.hash !== "#main") openView(true); // "#main" is the skip link, on any screen.
+});
+openView(false);
 
 // ---------- Loading and refreshing ----------
 
@@ -536,11 +633,12 @@ function render(status, loadProblem) {
   showAnswer(worst, headline, el("p", { class: "rest" }, rest));
   showClock(status);
   showFeeds(status, feeds, stale);
+  showTeaser(status.archive_history);
   showStory(status.archive_history, status.archive_capture);
   showIncidents(status.incidents, feeds, stale);
   showProof(status.fault_test);
   showBadges(feeds);
-  for (const id of ["feeds", "story", "incidents"]) byId(id).hidden = false;
+  for (const id of ["feeds", "story", "incidents-section"]) byId(id).hidden = false;
 
   for (const id of opened) byId(id)?.setAttribute("open", "");
   if (focused) byId(focused)?.focus({ preventScroll: true });
