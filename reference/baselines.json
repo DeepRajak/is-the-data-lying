@@ -74,6 +74,126 @@
       ]
     },
     {
+      "feed_id": "wikimedia",
+      "baseline_count": 2514.5,
+      "note": "Median number of events in the first minute after 00:00, 06:00, 12:00 and 18:00 UTC, on each of the 7 days from 24 December 2026 to 30 December 2026.",
+      "sampled_at": "2026-12-31T13:29:33Z",
+      "samples": [
+        {
+          "hour": "2026-12-24T00:00:00Z",
+          "record_count": 2162
+        },
+        {
+          "hour": "2026-12-24T06:00:00Z",
+          "record_count": 3251
+        },
+        {
+          "hour": "2026-12-24T12:00:00Z",
+          "record_count": 2910
+        },
+        {
+          "hour": "2026-12-24T18:00:00Z",
+          "record_count": 2161
+        },
+        {
+          "hour": "2026-12-25T00:00:00Z",
+          "record_count": 1805
+        },
+        {
+          "hour": "2026-12-25T06:00:00Z",
+          "record_count": 1536
+        },
+        {
+          "hour": "2026-12-25T12:00:00Z",
+          "record_count": 4192
+        },
+        {
+          "hour": "2026-12-25T18:00:00Z",
+          "record_count": 2326
+        },
+        {
+          "hour": "2026-12-26T00:00:00Z",
+          "record_count": 2634
+        },
+        {
+          "hour": "2026-12-26T06:00:00Z",
+          "record_count": 1695
+        },
+        {
+          "hour": "2026-12-26T12:00:00Z",
+          "record_count": 1878
+        },
+        {
+          "hour": "2026-12-26T18:00:00Z",
+          "record_count": 2411
+        },
+        {
+          "hour": "2026-12-27T00:00:00Z",
+          "record_count": 2320
+        },
+        {
+          "hour": "2026-12-27T06:00:00Z",
+          "record_count": 2343
+        },
+        {
+          "hour": "2026-12-27T12:00:00Z",
+          "record_count": 2747
+        },
+        {
+          "hour": "2026-12-27T18:00:00Z",
+          "record_count": 2632
+        },
+        {
+          "hour": "2026-12-28T00:00:00Z",
+          "record_count": 1858
+        },
+        {
+          "hour": "2026-12-28T06:00:00Z",
+          "record_count": 2091
+        },
+        {
+          "hour": "2026-12-28T12:00:00Z",
+          "record_count": 2699
+        },
+        {
+          "hour": "2026-12-28T18:00:00Z",
+          "record_count": 2986
+        },
+        {
+          "hour": "2026-12-29T00:00:00Z",
+          "record_count": 2901
+        },
+        {
+          "hour": "2026-12-29T06:00:00Z",
+          "record_count": 1847
+        },
+        {
+          "hour": "2026-12-29T12:00:00Z",
+          "record_count": 2618
+        },
+        {
+          "hour": "2026-12-29T18:00:00Z",
+          "record_count": 2666
+        },
+        {
+          "hour": "2026-12-30T00:00:00Z",
+          "record_count": 2798
+        },
+        {
+          "hour": "2026-12-30T06:00:00Z",
+          "record_count": 1706
+        },
+        {
+          "hour": "2026-12-30T12:00:00Z",
+          "record_count": 2696
+        },
+        {
+          "hour": "2026-12-30T18:00:00Z",
+          "record_count": 2773
+        }
+      ]
+    },
+    {
       "feed_id": "usgs",
       "baseline_count": 338.0,
       "note": "Median number of earthquakes recorded per full UTC day, over the 30 days from 1 December 2026 to 30 December 2026.",

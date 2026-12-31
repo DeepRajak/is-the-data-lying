@@ -222,8 +222,9 @@ foreach ($item in $values.PSObject.Properties) {
 
 ## Step 6: First run
 
-Wikimedia is not checked until its usual amount of data is known. Go back to the project folder,
-measure it once and commit the result:
+Go back to the project folder. The usual amount of data for each feed is already committed. To
+measure Wikimedia's again, which is optional and takes a few minutes, run this and commit the
+result:
 
 ```powershell
 cd ..

@@ -8,7 +8,7 @@
 
 This project watches well-known open data feeds and shows, on one public page, which of them can be trusted right now.
 
-> **Status:** release 1. Runs locally. The live page is not deployed yet.
+> **Status:** release 1. All three feeds are checked, and it runs on a laptop today. The public page is waiting for AWS to verify a new account.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/page-dark.png">
@@ -46,8 +46,6 @@ The samples are in [reference/gharchive_history.json](reference/gharchive_histor
 | [GH Archive](https://www.gharchive.org/) | The whole hourly file |
 | [Wikimedia recent changes](https://stream.wikimedia.org/) | The first minute of the hour, replayed from the live stream |
 | [USGS earthquakes](https://earthquake.usgs.gov/earthquakes/feed/) | The past 24 hours of earthquakes |
-
-Wikimedia is not being checked yet: it first needs a contact link and a measured usual amount. Until then the page shows it as "unknown".
 
 Every hour of every feed gets the same seven checks:
 
@@ -109,7 +107,7 @@ Then open http://localhost:8000. It works on a phone as well:
 
 <img src="docs/images/phone.png" width="280" alt="The top of the page on a phone, with the same headline and the GH Archive result.">
 
-Wikimedia asks automated clients for contact details, so that feed is skipped, and shown as "unknown", until you set `DATA_MONITOR_CONTACT` to a web page about your copy of the project and run `uv run data-monitor reference baselines --feed wikimedia` once.
+Wikimedia asks automated clients for contact details, so that feed is skipped, and shown as "unknown", until you set `DATA_MONITOR_CONTACT` to a web page about your copy of the project.
 
 Every push is checked on GitHub: the Python and dbt tests, the page's own tests, code style and the Terraform files. [docs/development.md](docs/development.md) shows how to run the same checks here.
 
